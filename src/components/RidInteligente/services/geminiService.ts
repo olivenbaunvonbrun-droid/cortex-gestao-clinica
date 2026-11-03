@@ -1,23 +1,5 @@
-import { GoogleGenAI } from "../../../services/geminiService";
+import { GoogleGenAI, getApiKey, DEFAULT_CLINICAL_MODEL } from "../../../services/geminiService";
 import { RidEntry } from "../types";
-import { db } from "../../../lib/db";
-import { decryptData } from "../../../lib/crypto";
-
-async function getApiKey(): Promise<string> {
-  const envKey = process.env.GEMINI_API_KEY;
-  if (envKey) return envKey;
-
-  const item = await db.settings.get('gemini_api_key');
-  if (item && item.value) {
-    try {
-      return decryptData(item.value);
-    } catch (e) {
-      console.error("Erro ao descriptografar chave da DB", e);
-    }
-  }
-  
-  throw new Error("Chave API não encontrada no sistema local. Por favor, insira sua chave em 'Configurações' do Cortex para habilitar as funções de IA.");
-}
 
 export async function analyzeRid(data: Omit<RidEntry, 'id' | 'date' | 'analysis'>): Promise<string> {
   const apiKey = await getApiKey();
@@ -60,13 +42,13 @@ export async function analyzeRid(data: Omit<RidEntry, 'id' | 'date' | 'analysis'
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: DEFAULT_CLINICAL_MODEL,
       contents: prompt,
     });
     
     return response.text || "Não foi possível gerar a análise no momento.";
-  } catch (error) {
+  } catch (error: any) {
     console.error("Gemini Analysis Error:", error);
-    throw new Error("Falha na comunicação com a inteligência artificial.");
+    throw new Error(error?.message || "Falha na comunicação com a inteligência artificial.");
   }
 }

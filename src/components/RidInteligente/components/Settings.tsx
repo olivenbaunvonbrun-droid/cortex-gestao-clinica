@@ -3,6 +3,9 @@ import { Download, Upload, Trash2, ShieldCheck, Database, Award, FileImage, Key,
 import { RidEntry, AppSettings } from '../types';
 import { storage } from '../lib/storage';
 import { encryption } from '../lib/encryption';
+import { db } from '../../../lib/db';
+import { encryptData } from '../../../lib/crypto';
+import { resolveStoredApiKey } from '../../../services/geminiService';
 import { toast } from 'react-hot-toast';
 import { ConfirmationModal } from './ConfirmationModal';
 
@@ -19,6 +22,13 @@ export function Settings({ onImport, entriesCount, onSettingsUpdate, onClearAll,
   const [apiKeyInput, setApiKeyInput] = useState(() => {
     return initialSettings.geminiApiKey ? encryption.decrypt(initialSettings.geminiApiKey) : '';
   });
+
+  React.useEffect(() => {
+    db.settings.get('gemini_api_key').then(item => {
+      const resolved = resolveStoredApiKey(item?.value);
+      if (resolved) setApiKeyInput(resolved);
+    }).catch(() => {});
+  }, []);
   const [showApiKey, setShowApiKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pendingImportFiles, setPendingImportFiles] = useState<RidEntry[] | null>(null);
@@ -80,6 +90,9 @@ export function Settings({ onImport, entriesCount, onSettingsUpdate, onClearAll,
         ...settings,
         geminiApiKey: apiKeyInput ? encryption.encrypt(apiKeyInput) : undefined
       };
+      if (apiKeyInput && apiKeyInput.trim()) {
+        await db.settings.put({ key: 'gemini_api_key', value: encryptData(apiKeyInput.trim()) });
+      }
       await storage.saveSettings(updatedSettings);
       onSettingsUpdate(updatedSettings);
       toast.success('Configurações salvas e protegidas!');

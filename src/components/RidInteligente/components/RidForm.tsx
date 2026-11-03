@@ -665,7 +665,7 @@ Planejamento: ${cleanHtml(f.planejamento)}
       toast.success('Análise de IA concluída e salva no prontuário!');
     } catch (err: any) {
       setError(err.message);
-      toast.error('Erro na IA, mas salvando o registro localmente...');
+      toast.error(`Erro na IA: ${err?.message || 'Verifique sua Chave API nas Configurações'}. Salvando registro localmente...`, { duration: 7000 });
       const fallbackAnalysis = 'Não foi possível gerar a análise técnica de IA no momento.';
       setAnalysis(fallbackAnalysis);
       const newEntry: RidEntry = {

@@ -788,6 +788,8 @@ export function ClinicalAudioRecorder({
         }
       }
 
+      let lastChunkError: any = null;
+
       if (pendingIndices.length > 0) {
         // Fila concorrente controlada (máx 2 simultâneos para conciliar velocidade máxima e estabilidade de cota)
         const CONCURRENCY_LIMIT = Math.min(2, pendingIndices.length);
@@ -814,6 +816,7 @@ export function ClinicalAudioRecorder({
                 backgroundTranscriptsMapRef.current.set(currentIndex, partText.trim());
               }
             } catch (chunkErr: any) {
+              lastChunkError = chunkErr;
               console.warn(`Aviso no capítulo ${currentIndex + 1}:`, chunkErr);
             } finally {
               completedCount++;
@@ -833,6 +836,11 @@ export function ClinicalAudioRecorder({
 
       const fullTranscript = [runningTranscript, ...chunkResults].filter(Boolean).join('\n\n');
       if (!fullTranscript || fullTranscript.trim().length < 10) {
+        if (lastChunkError) {
+          throw new Error(
+            `Falha de comunicação com a IA ao transcrever o áudio: ${lastChunkError?.message || 'Verifique sua Chave API Gemini nas Configurações'}. A gravação original continua protegida no cofre.`
+          );
+        }
         throw new Error('A inteligência artificial não identificou falas clínicas audíveis no áudio. A gravação continua protegida no cofre.');
       }
 

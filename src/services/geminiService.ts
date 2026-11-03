@@ -18,17 +18,41 @@ export const DEFAULT_CLINICAL_MODEL = "gemini-flash-latest";
 
 export const GEMINI_MODELS = [
   "gemini-flash-latest",
-  "gemini-flash-lite-latest",
-  "gemini-3.1-flash-lite",
-  "gemini-3.5-flash-lite",
-  "gemini-3-flash-preview",
-  "gemini-3.8-flash",
   "gemini-2.5-flash",
-  "gemini-3.5-flash",
-  "gemini-pro-latest",
-  "gemini-3.1-pro-preview",
-  "gemini-3.5-live-translate-preview"
+  "gemini-flash-lite-latest",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+  "gemini-2.5-pro",
+  "gemini-pro-latest"
 ];
+
+function isAuthOrKeyError(err: any): boolean {
+  const msg = (err?.message || String(err || '')).toLowerCase();
+  const status = err?.status || err?.code;
+  return (
+    status === 401 ||
+    status === 403 ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('api_key_service_blocked') ||
+    msg.includes('api key not valid') ||
+    msg.includes('api key expired') ||
+    msg.includes('invalid api key') ||
+    msg.includes('permission_denied') ||
+    msg.includes('unauthenticated') ||
+    msg.includes('leaked')
+  );
+}
+
+function formatAuthErrorMessage(err: any): string {
+  const msg = (err?.message || String(err || '')).toLowerCase();
+  if (msg.includes('api_key_service_blocked') || msg.includes('generativelanguage.googleapis.com') && msg.includes('blocked')) {
+    return "A chave da API está com a 'Generative Language API' bloqueada no Google Cloud (API_KEY_SERVICE_BLOCKED). Gere uma nova chave em aistudio.google.com/app/apikey ou libere a Generative Language API nas restrições da chave no Google Cloud Console.";
+  }
+  if (msg.includes('leaked')) {
+    return "Sua chave da API Gemini foi bloqueada pelo Google por exposição pública. Gere uma nova chave em aistudio.google.com/app/apikey e salve em Configurações.";
+  }
+  return "Chave da API Gemini inválida, expirada ou sem permissão (401/403). Gere uma nova chave em aistudio.google.com/app/apikey e salve em Configurações.";
+}
 
 export class GoogleGenAI extends OriginalGoogleGenAI {
   constructor(options: any) {
@@ -58,6 +82,9 @@ export class GoogleGenAI extends OriginalGoogleGenAI {
             model: modelName
           });
         } catch (err: any) {
+          if (isAuthOrKeyError(err)) {
+            throw new Error(formatAuthErrorMessage(err));
+          }
           lastError = err;
           const msg = err?.message || String(err);
           const is503 = msg.includes("503") || err?.status === 503 || msg.includes("UNAVAILABLE") || msg.includes("high demand");
@@ -92,6 +119,9 @@ export class GoogleGenAI extends OriginalGoogleGenAI {
             model: modelName
           });
         } catch (err: any) {
+          if (isAuthOrKeyError(err)) {
+            throw new Error(formatAuthErrorMessage(err));
+          }
           lastError = err;
           const msg = err?.message || String(err);
           const is503 = msg.includes("503") || err?.status === 503 || msg.includes("UNAVAILABLE") || msg.includes("high demand");
@@ -120,21 +150,41 @@ export function extractPartialJsonFields(raw: string): Record<string, string> {
   return fields;
 }
 
-// Use environment variable if available, otherwise fallback to DB
-async function getApiKey(): Promise<string> {
-  const envKey = process.env.GEMINI_API_KEY;
-  if (envKey) return envKey;
-
-  const item = await db.settings.get('gemini_api_key');
-  if (item && item.value) {
+export function resolveStoredApiKey(rawVal: unknown): string {
+  if (typeof rawVal !== 'string' || !rawVal.trim()) return '';
+  const trimmed = rawVal.trim();
+  if (trimmed.startsWith('U2FsdGVkX1')) {
     try {
-      return decryptData(item.value);
+      const decrypted = decryptData(trimmed);
+      return decrypted ? decrypted.trim() : '';
     } catch (e) {
       console.error("Erro ao descriptografar chave da DB", e);
+      return '';
     }
   }
+  try {
+    const decrypted = decryptData(trimmed);
+    if (decrypted && decrypted.trim()) return decrypted.trim();
+  } catch {
+    // Not encrypted, treat as plain text key
+  }
+  return trimmed;
+}
+
+// Prioritize user-configured DB key, then fallback to valid environment variable
+export async function getApiKey(): Promise<string> {
+  if (db?.settings && typeof db.settings.get === 'function') {
+    const item = await db.settings.get('gemini_api_key');
+    const resolved = resolveStoredApiKey(item?.value);
+    if (resolved) return resolved;
+  }
+
+  const envKey = process.env.GEMINI_API_KEY;
+  if (envKey && envKey.trim() && !envKey.trim().startsWith('AQ.')) {
+    return envKey.trim();
+  }
   
-  throw new Error("Chave API não encontrada. Por favor, verifique as configurações.");
+  throw new Error("Chave API Gemini não encontrada ou inválida. Por favor, insira uma chave válida (AIza...) em 'Configurações'.");
 }
 
 // Framework de Parâmetros Clínicos Avançados (TCC de 4ª Geração, Process-Based Therapy e THP)

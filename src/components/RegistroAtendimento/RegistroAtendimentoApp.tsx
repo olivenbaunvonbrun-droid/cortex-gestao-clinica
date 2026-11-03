@@ -27,6 +27,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'react-hot-toast';
 import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
+import { encryptData } from '../../lib/crypto';
+import { resolveStoredApiKey } from '../../services/geminiService';
 import { dbWrapper } from './lib/registroDbWrapper';
 import { RichTextEditor } from './components/RichTextEditor';
 import { MultiSelect } from './components/MultiSelect';
@@ -176,7 +178,7 @@ export default function RegistroAtendimentoApp({
       const storedCustomApproaches = await db.settings.get("registro_customApproaches");
       const storedDefaultApproaches = await db.settings.get("registro_defaultApproaches");
 
-      if (storedApiKey) setApiKey(storedApiKey.value);
+      if (storedApiKey?.value) setApiKey(resolveStoredApiKey(storedApiKey.value));
       if (storedTheme) setTheme(storedTheme.value);
       if (storedFontFamily) setFontFamily(storedFontFamily.value);
       if (storedFontSize) setFontSize(storedFontSize.value);
@@ -676,7 +678,11 @@ export default function RegistroAtendimentoApp({
 
   const handleSaveSettings = async () => {
     try {
-      await db.settings.put({ key: "gemini_api_key", value: apiKey });
+      if (apiKey && apiKey.trim()) {
+        await db.settings.put({ key: "gemini_api_key", value: encryptData(apiKey.trim()) });
+      } else {
+        await db.settings.delete("gemini_api_key");
+      }
       await db.settings.put({ key: "registro_theme", value: theme });
       await db.settings.put({ key: "registro_fontFamily", value: fontFamily });
       await db.settings.put({ key: "registro_fontSize", value: fontSize });

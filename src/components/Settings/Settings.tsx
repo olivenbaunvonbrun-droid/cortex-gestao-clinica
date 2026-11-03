@@ -3,6 +3,7 @@ import { Palette, Download, Upload, Trash2, Shield, Save, Type, Image as ImageIc
 import { db, logAction, type ActionLog } from '../../lib/db';
 import { cn } from '../../lib/utils';
 import { encryptData, decryptData } from '../../lib/crypto';
+import { resolveStoredApiKey } from '../../services/geminiService';
 import ConfirmModal from '../ui/ConfirmModal';
 import useConfirm from '../../hooks/useConfirm';
 import { syncService } from '../../lib/syncService';
@@ -111,7 +112,7 @@ export default function Settings({ onUpdateSettings }: SettingsProps) {
       if (item.key === 'layoutScale') setLayoutScale(item.value);
       if (item.key === 'ufState') setUfState(item.value);
       if (item.key === 'gemini_api_key') {
-        const decrypted = decryptData(item.value);
+        const decrypted = resolveStoredApiKey(item.value);
         setGeminiKey(decrypted);
       }
     });
@@ -142,8 +143,8 @@ export default function Settings({ onUpdateSettings }: SettingsProps) {
         await db.settings.put({ key: 'layoutScale', value: layoutScale });
         await db.settings.put({ key: 'ufState', value: ufState });
         
-        if (geminiKey) {
-          const encrypted = encryptData(geminiKey);
+        if (geminiKey && geminiKey.trim()) {
+          const encrypted = encryptData(geminiKey.trim());
           await db.settings.put({ key: 'gemini_api_key', value: encrypted });
         } else {
           await db.settings.delete('gemini_api_key');
@@ -172,9 +173,13 @@ export default function Settings({ onUpdateSettings }: SettingsProps) {
           { key: 'layoutScale', value: layoutScale },
           { key: 'ufState', value: ufState },
         ];
-        await Promise.all(
-          settingsToSync.map(s => syncService.saveToCloud(firebaseUid, 'settings', s))
-        );
+        try {
+          await Promise.all(
+            settingsToSync.map(s => syncService.saveToCloud(firebaseUid, 'settings', s))
+          );
+        } catch (syncErr) {
+          console.warn("Aviso ao sincronizar configurações com a nuvem:", syncErr);
+        }
       }
 
       setSaveStatus('Configurações salvas e protegidas!');
