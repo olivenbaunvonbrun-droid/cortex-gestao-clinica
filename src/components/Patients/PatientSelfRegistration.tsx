@@ -232,7 +232,8 @@ export default function PatientSelfRegistration({ token }: PatientSelfRegistrati
               endereco: endereco.trim(),
               estado,
               evidenciaLGPDAceite: true,
-              dataAceiteLGPD: new Date().toISOString()
+              dataAceiteLGPD: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
             });
           } else {
             // Criação local
@@ -248,7 +249,8 @@ export default function PatientSelfRegistration({ token }: PatientSelfRegistrati
               dataCadastro: new Date().toISOString(),
               evidenciaLGPDAceite: true,
               dataAceiteLGPD: new Date().toISOString(),
-              status: 'ativo'
+              status: 'ativo',
+              updatedAt: new Date().toISOString()
             });
           }
         } catch (dbErr) {

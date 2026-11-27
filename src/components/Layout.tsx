@@ -107,6 +107,7 @@ export default function Layout({
       // 4. Sessões passadas sem evolução clínica ou registro de fechamento
       appts.forEach(a => {
         const patient = pts.find(p => p.id === a.pacienteId);
+        if (patient?.status === 'inativo') return;
         if (a.data < todayStr && a.status !== 'completed' && a.status !== 'cancelled') {
           newList.push({
             id: `prontuario-${a.id}`,
@@ -173,7 +174,7 @@ export default function Layout({
       thirtyDaysFromNow.setDate(now.getDate() + 30);
 
       const pending = patients.filter(p => {
-        if (!p.dataReajuste) return false;
+        if (p.status === 'inativo' || !p.dataReajuste) return false;
         const reajusteDate = new Date(p.dataReajuste + 'T12:00:00');
         return reajusteDate <= thirtyDaysFromNow && reajusteDate >= now;
       });

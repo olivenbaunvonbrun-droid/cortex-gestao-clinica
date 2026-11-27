@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AnamneseData } from '../types';
 import { BookOpen, CheckCircle2, ArrowRight, Brain, AlertCircle, Sparkles, Zap } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -58,6 +58,12 @@ export default function StageAnamneseView({
   onNextStage
 }: StageAnamneseViewProps) {
   const [formData, setFormData] = useState<AnamneseData>(anamneseData || DEFAULT_ANAMNESE);
+
+  useEffect(() => {
+    if (anamneseData) {
+      setFormData(anamneseData);
+    }
+  }, [anamneseData]);
 
   const updateField = (path: string[], value: any) => {
     setFormData(prev => {

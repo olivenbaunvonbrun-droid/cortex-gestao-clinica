@@ -22,9 +22,13 @@ import {
   ShieldAlert,
   ShieldCheck,
   Eye,
-  Smile
+  Smile,
+  CheckCircle2
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { db } from '../../lib/db';
+import { tdahEcosystemDbWrapper } from '../TdahEcosystem/lib/ecosystemDbWrapper';
+import { TdahEcosystemAssessment, EvaluationStage } from '../TdahEcosystem/types';
 
 interface ToolItem {
   id: string;
@@ -36,10 +40,11 @@ interface ToolItem {
 }
 
 interface ToolsLibraryProps {
-  onOpenTool: (toolId: string) => void;
+  onOpenTool: (toolId: string, patientId?: string | null) => void;
   openWindows: string[];
   pinnedTools?: string[];
   onTogglePin?: (toolId: string) => void;
+  activePatientId?: string | null;
 }
 
 const DEFAULT_TOOLS: ToolItem[] = [
@@ -261,10 +266,42 @@ const DEFAULT_TOOLS: ToolItem[] = [
   }
 ];
 
-export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = [], onTogglePin }: ToolsLibraryProps) {
+export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = [], onTogglePin, activePatientId }: ToolsLibraryProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [orderedTools, setOrderedTools] = useState<ToolItem[]>([]);
   const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [patients, setPatients] = useState<any[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState<string>(activePatientId ? String(activePatientId) : '');
+  const [tdahAssessment, setTdahAssessment] = useState<TdahEcosystemAssessment | null>(null);
+
+  useEffect(() => {
+    db.pacientes.toArray().then(all => {
+      const active = all.filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
+      setPatients(active);
+      if (activePatientId) {
+        setSelectedPatientId(String(activePatientId));
+      } else if (active.length > 0 && !selectedPatientId) {
+        const caua = active.find(p => p.nome && p.nome.toLowerCase().includes('cauã'));
+        setSelectedPatientId(String(caua ? caua.id : active[0].id));
+      }
+    }).catch(() => {});
+  }, [activePatientId]);
+
+  useEffect(() => {
+    if (!selectedPatientId) {
+      setTdahAssessment(null);
+      return undefined;
+    }
+    tdahEcosystemDbWrapper.getAssessment(selectedPatientId).then(setTdahAssessment).catch(() => {});
+    const handleUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent<{ patientId: string; assessment: TdahEcosystemAssessment }>;
+      if (customEvent.detail && String(customEvent.detail.patientId) === String(selectedPatientId)) {
+        setTdahAssessment(customEvent.detail.assessment);
+      }
+    };
+    window.addEventListener('cortex-tdah-ecosystem-updated', handleUpdate);
+    return () => window.removeEventListener('cortex-tdah-ecosystem-updated', handleUpdate);
+  }, [selectedPatientId]);
 
   // Load from localStorage or defaults
   useEffect(() => {
@@ -447,7 +484,7 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full lg:w-auto">
             <button
-              onClick={() => onOpenTool('tdah-ecosystem')}
+              onClick={() => onOpenTool('tdah-ecosystem', selectedPatientId || undefined)}
               className="flex items-center justify-center gap-2 px-6 py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider rounded-2xl transition-all shadow-lg shadow-amber-500/15 active:scale-95 cursor-pointer"
             >
               <ExternalLink size={14} /> Abrir Ecossistema TDAH
@@ -465,123 +502,200 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
       {/* DISORDERS DIRECTORY VIEW */}
       {libraryTab === 'disorders' && (
         <div className="space-y-8 animate-in fade-in duration-300">
-          <div>
-            <h3 className="text-sm font-black uppercase tracking-widest text-text-main flex items-center gap-2 mb-1">
-              <span className="w-2 h-2 bg-amber-400 rounded-full" />
-              Diretório de Avaliação de TDAH em Adultos: Ferramentas da Bateria
-            </h3>
-            <p className="text-xs text-text-dim">
-              Acesse os instrumentos e etapas individualmente ou através do fluxo central do ecossistema:
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-black uppercase tracking-widest text-text-main flex items-center gap-2 mb-1">
+                <span className="w-2 h-2 bg-amber-400 rounded-full" />
+                Diretório de Avaliação de TDAH em Adultos: Ferramentas da Bateria
+              </h3>
+              <p className="text-xs text-text-dim">
+                Acesse os instrumentos e etapas individualmente ou através do fluxo central do ecossistema:
+              </p>
+            </div>
+
+            {patients.length > 0 && (
+              <div className="flex items-center gap-2 bg-bg-card border border-border-subtle rounded-2xl px-3.5 py-2 shrink-0">
+                <Users size={14} className="text-amber-400" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-text-dim">Paciente:</span>
+                <select
+                  value={selectedPatientId}
+                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  className="bg-transparent text-xs text-text-main font-bold outline-none cursor-pointer max-w-[220px] truncate"
+                >
+                  {patients.map(p => (
+                    <option key={p.id} value={p.id} className="bg-bg-deep text-text-main">
+                      {p.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               {
-                id: 'tdah-asrs18',
+                id: 'tdah-ecosystem',
+                stageKey: 'asrs18' as EvaluationStage,
                 step: 'Etapa 1',
                 title: 'ASRS-18 (OMS)',
                 type: 'Triagem / Screening',
                 desc: 'Rastreio inicial sintomatológico dos últimos 6 meses com cálculo de Parte A e Parte B.',
                 badge: 'Triagem Inicial',
-                color: 'amber'
+                summary: tdahAssessment?.asrsData
+                  ? `${Object.keys(tdahAssessment.asrsData.answers || {}).length}/18 itens • Parte A: ${tdahAssessment.asrsData.partAScore} pts (${tdahAssessment.asrsData.classification})`
+                  : null
               },
               {
                 id: 'tdah-ecosystem',
+                stageKey: 'anamnese' as EvaluationStage,
                 step: 'Etapa 2',
                 title: 'Anamnese Retrospectiva',
                 type: 'Investigação Clínica',
                 desc: 'Resgate de marcos motores, boletins escolares, queixas de professores e histórico familiar antes dos 12 anos.',
                 badge: 'DSM-5 Critério B',
-                color: 'blue'
+                summary: tdahAssessment?.anamneseData?.queixaPrincipal
+                  ? `Preenchida • Marcos (<12 anos) e histórico escolar registrados`
+                  : null
               },
               {
                 id: 'etdah-ad',
+                stageKey: 'etdah' as EvaluationStage,
                 step: 'Etapa 3',
                 title: 'ETDAH-AD (Benczik)',
                 type: 'Escala Psicométrica',
                 desc: '69 itens avaliando Desatenção, Impulsividade, Aspectos Emocionais, Autorregulação e Hiperatividade.',
                 badge: 'Vetor Editora',
-                color: 'emerald'
+                summary: tdahAssessment?.etdahData
+                  ? `${Object.keys(tdahAssessment.etdahData.answers || {}).length}/69 itens • Total: ${tdahAssessment.etdahData.totalScore}/${tdahAssessment.etdahData.maxTotalScore} pts`
+                  : null
               },
               {
                 id: 'epf-tdah',
+                stageKey: 'epf' as EvaluationStage,
                 step: 'Etapa 4',
                 title: 'EPF-TDAH',
                 type: 'Prejuízos Funcionais',
-                desc: '58 itens em 9 domínios da vida (acadêmico, trabalho, afetivo, doméstico, financeiro, trânsito).',
+                desc: '66 itens em 9 domínios da vida (acadêmico, trabalho, afetivo, doméstico, financeiro, trânsito).',
                 badge: 'DSM-5 Critério C',
-                color: 'purple'
+                summary: tdahAssessment?.epfData
+                  ? `${Object.keys(tdahAssessment.epfData.answers || {}).length} itens • ${tdahAssessment.epfData.affectedDomainsCount} contextos afetados`
+                  : null
               },
               {
                 id: 'bdefs-barkley',
+                stageKey: 'bdefs' as EvaluationStage,
                 step: 'Etapa 5',
                 title: 'BDEFS (Barkley)',
                 type: 'Funções Executivas',
                 desc: '89 itens e cálculo do Índice FE-TDAH de Barkley (11 itens-chave) no cotidiano.',
                 badge: 'Hogrefe',
-                color: 'sky'
+                summary: tdahAssessment?.bdefsData
+                  ? `${Object.keys(tdahAssessment.bdefsData.answers || {}).length}/89 itens • Índice FE: ${tdahAssessment.bdefsData.adhdEfIndexScore} pts`
+                  : null
               },
               {
                 id: 'tdah-ecosystem',
+                stageKey: 'heterorrelato' as EvaluationStage,
                 step: 'Etapa 6',
                 title: 'Heterorrelato com Terceiros',
                 type: 'Validação Externa',
                 desc: 'Entrevista estruturada com cônjuge, pais ou irmãos para triangulação diagnóstica.',
                 badge: 'Triangulação',
-                color: 'indigo'
+                summary: tdahAssessment?.heterorrelatoData?.respondenteNome
+                  ? `${tdahAssessment.heterorrelatoData.respondenteNome} (${tdahAssessment.heterorrelatoData.grauParentesco})`
+                  : null
               },
               {
                 id: 'tdah-ecosystem',
+                stageKey: 'diferenciais' as EvaluationStage,
                 step: 'Etapa 7',
                 title: 'Matriz Diferencial & Temporal',
                 type: 'Diferenciais & Comorbidades',
                 desc: 'Mapeamento de TAG, Depressão, Burnout, Transtornos do Sono e análise de flutuação.',
                 badge: 'DSM-5 Critério E',
-                color: 'rose'
+                summary: tdahAssessment?.diferenciaisData
+                  ? 'Hipóteses diferenciais mapeadas'
+                  : null
               },
               {
                 id: 'tdah-ecosystem',
+                stageKey: 'laudo' as EvaluationStage,
                 step: 'Etapa 8',
                 title: 'Laudo Psicológico Integrativo',
                 type: 'Síntese & Parecer',
                 desc: 'Redação assistida por IA conforme Resolução CFP nº 06/2019 e encaminhamentos médicos.',
                 badge: 'CFP 06/2019',
-                color: 'amber'
+                summary: tdahAssessment?.laudoData
+                  ? 'Minuta de laudo elaborada'
+                  : null
               }
-            ].map(item => (
-              <div 
-                key={`${item.id}-${item.step}`}
-                onClick={() => onOpenTool(item.id)}
-                className="bg-bg-card border border-border-subtle hover:border-amber-400/50 rounded-2xl p-5 flex flex-col justify-between transition-all hover:scale-[1.02] cursor-pointer group shadow-sm"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[9px] font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-                      {item.step}
-                    </span>
-                    <span className="text-[8px] font-black uppercase text-text-dim bg-white/5 px-2 py-0.5 rounded">
-                      {item.badge}
-                    </span>
+            ].map(item => {
+              const isCompleted = Boolean(
+                tdahAssessment?.stageStatuses?.[item.stageKey] === 'completed' || item.summary
+              );
+              return (
+                <div 
+                  key={`${item.id}-${item.step}`}
+                  onClick={() => onOpenTool(item.id, selectedPatientId || undefined)}
+                  className={cn(
+                    "border rounded-2xl p-5 flex flex-col justify-between transition-all hover:scale-[1.02] cursor-pointer group shadow-sm",
+                    isCompleted
+                      ? "bg-emerald-500/[0.06] border-emerald-500/40 hover:border-emerald-400"
+                      : "bg-bg-card border-border-subtle hover:border-amber-400/50"
+                  )}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className={cn(
+                        "text-[9px] font-mono font-bold px-2 py-0.5 rounded border",
+                        isCompleted
+                          ? "text-emerald-400 bg-emerald-500/15 border-emerald-500/30"
+                          : "text-amber-400 bg-amber-500/10 border-amber-500/20"
+                      )}>
+                        {item.step}
+                      </span>
+                      {isCompleted ? (
+                        <span className="flex items-center gap-1 text-[8px] font-black uppercase text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                          <CheckCircle2 size={10} /> Concluído
+                        </span>
+                      ) : (
+                        <span className="text-[8px] font-black uppercase text-text-dim bg-white/5 px-2 py-0.5 rounded">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+
+                    <h4 className={cn(
+                      "text-xs font-black uppercase tracking-wider transition-colors",
+                      isCompleted ? "text-emerald-300 group-hover:text-emerald-200" : "text-text-main group-hover:text-amber-400"
+                    )}>
+                      {item.title}
+                    </h4>
+                    <span className="text-[9px] font-bold text-text-dim block mb-2">{item.type}</span>
+
+                    <p className="text-[11px] text-text-dim leading-relaxed">
+                      {item.desc}
+                    </p>
+
+                    {item.summary && (
+                      <div className="mt-3 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-bold text-emerald-300 leading-snug">
+                        ✓ {item.summary}
+                      </div>
+                    )}
                   </div>
 
-                  <h4 className="text-xs font-black uppercase tracking-wider text-text-main group-hover:text-amber-400 transition-colors">
-                    {item.title}
-                  </h4>
-                  <span className="text-[9px] font-bold text-text-dim block mb-2">{item.type}</span>
-
-                  <p className="text-[11px] text-text-dim leading-relaxed">
-                    {item.desc}
-                  </p>
+                  <div className="pt-3 border-t border-border-subtle mt-4 flex items-center justify-between">
+                    <span className={cn(
+                      "text-[9px] font-black uppercase flex items-center gap-1 group-hover:translate-x-1 transition-transform",
+                      isCompleted ? "text-emerald-400" : "text-amber-400"
+                    )}>
+                      {isCompleted ? 'Ver Respostas / Revisar' : 'Acessar Ferramenta'} <ChevronRight size={11} />
+                    </span>
+                  </div>
                 </div>
-
-                <div className="pt-3 border-t border-border-subtle mt-4 flex items-center justify-between">
-                  <span className="text-[9px] font-black uppercase text-amber-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    Acessar Ferramenta <ChevronRight size={11} />
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Próximos Transtornos do Ecossistema */}

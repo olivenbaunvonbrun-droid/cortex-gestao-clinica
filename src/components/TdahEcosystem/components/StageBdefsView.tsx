@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BdefsData } from '../types';
 import { BDEFS_QUESTIONS, BDEFS_SECTIONS, BDEFS_SCALE_OPTIONS, BARKLEY_ADHD_EF_INDEX_ITEMS } from '../data/bdefsData';
 import { calculateBdefsScoring } from '../lib/scoring';
@@ -18,6 +18,12 @@ export default function StageBdefsView({
 }: StageBdefsViewProps) {
   const [answers, setAnswers] = useState<Record<number, number>>(bdefsData?.answers || {});
   const [selectedSectionFilter, setSelectedSectionFilter] = useState<number | 'all' | 'index'>('all');
+
+  useEffect(() => {
+    if (bdefsData?.answers && Object.keys(bdefsData.answers).length > 0) {
+      setAnswers(bdefsData.answers);
+    }
+  }, [bdefsData]);
 
   const handleSelectOption = (questionId: number, val: number) => {
     const nextAnswers = { ...answers, [questionId]: val };

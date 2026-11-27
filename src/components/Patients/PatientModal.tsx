@@ -373,14 +373,35 @@ export default function PatientModal({ patient, isOpen, onClose }: PatientModalP
   const validatePhone = (phoneValue: string) => {
     const clean = (phoneValue || '').replace(/\D/g, '');
     if (!clean) return true;
-    return clean.length >= 10 && clean.length <= 11;
+    return clean.length >= 10 && clean.length <= 13;
   };
 
   const validateName = (nameValue: string) => {
     const trimmed = (nameValue || '').trim();
     if (!trimmed) return false;
-    const nameRegex = /^[a-zA-ZÀ-ÿ\s'\-]+$/;
-    return trimmed.length >= 3 && nameRegex.test(trimmed);
+    return trimmed.length >= 2;
+  };
+
+  const handleStatusChange = async (newStatus: 'ativo' | 'inativo') => {
+    const nowIso = new Date().toISOString();
+    setFormData(prev => ({ ...prev, status: newStatus, updatedAt: nowIso }));
+    if (patient && patient.id) {
+      try {
+        await db.pacientes.update(patient.id, { status: newStatus, updatedAt: nowIso });
+        const currentUser = localStorage.getItem('psiCurrentUsername_v9') || 'unknown';
+        logAction(currentUser, `Alterou status do paciente ${formData.nome || patient.nome} para: ${newStatus}`);
+        const firebaseUid = auth.currentUser?.uid;
+        if (firebaseUid) {
+          const updatedPatient = await db.pacientes.get(patient.id);
+          if (updatedPatient) {
+            await syncService.saveToCloud(firebaseUid, 'pacientes', updatedPatient);
+          }
+        }
+        toast.success(`Paciente marcado como ${newStatus}!`);
+      } catch (err) {
+        console.error("Erro ao atualizar status imediatamente:", err);
+      }
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -442,6 +463,8 @@ export default function PatientModal({ patient, isOpen, onClose }: PatientModalP
     try {
       const saveData = {
         ...formData,
+        status: formData.status || 'ativo',
+        updatedAt: new Date().toISOString(),
         valorConsulta: formData.valorConsulta != null && String(formData.valorConsulta) !== '' ? Number(formData.valorConsulta) : 0,
         frequenciaSemanal: formData.frequenciaSemanal != null && String(formData.frequenciaSemanal) !== '' ? Number(formData.frequenciaSemanal) : 1,
         valorMensal: formData.valorMensal != null && String(formData.valorMensal) !== '' ? Number(formData.valorMensal) : 0,
@@ -924,7 +947,7 @@ export default function PatientModal({ patient, isOpen, onClose }: PatientModalP
                         <div className="flex bg-bg-sidebar p-1 rounded-xl border border-border-subtle shrink-0">
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, status: 'ativo' })}
+                            onClick={() => handleStatusChange('ativo')}
                             className={cn(
                               "px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border border-transparent",
                               formData.status === 'ativo' || !formData.status
@@ -936,7 +959,7 @@ export default function PatientModal({ patient, isOpen, onClose }: PatientModalP
                           </button>
                           <button
                             type="button"
-                            onClick={() => setFormData({ ...formData, status: 'inativo' })}
+                            onClick={() => handleStatusChange('inativo')}
                             className={cn(
                               "px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border border-transparent",
                               formData.status === 'inativo'

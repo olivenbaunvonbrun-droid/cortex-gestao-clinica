@@ -466,14 +466,22 @@ export default function App() {
 
   useEffect(() => {
     if (firebaseUser) {
-      syncService.syncAll(firebaseUser.uid);
+      import('./components/TdahEcosystem/lib/ecosystemDbWrapper')
+        .then(m => m.tdahEcosystemDbWrapper.ensureRecoveredDataRestored())
+        .finally(() => {
+          syncService.syncAll(firebaseUser.uid);
+        });
       const syncInterval = setInterval(() => {
         syncService.syncAll(firebaseUser.uid);
       }, 30000);
       return () => clearInterval(syncInterval);
+    } else if (currentUser) {
+      import('./components/TdahEcosystem/lib/ecosystemDbWrapper')
+        .then(m => m.tdahEcosystemDbWrapper.ensureRecoveredDataRestored())
+        .catch(() => {});
     }
     return undefined;
-  }, [firebaseUser]);
+  }, [firebaseUser, currentUser]);
 
   const handleLogin = (user: any) => {
     setCurrentUser(user);
@@ -598,6 +606,7 @@ export default function App() {
                       openWindows={openWindows.filter(w => w.type === 'tool').map(w => w.id)} 
                       pinnedTools={pinnedTools}
                       onTogglePin={handleTogglePin}
+                      activePatientId={selectedPatientId}
                     />
                   )}
                   {win.id === 'section-settings' && <Settings onUpdateSettings={(newS) => setSettings({ ...settings, ...newS })} />}

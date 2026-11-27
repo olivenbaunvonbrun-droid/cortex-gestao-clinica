@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { TdahEcosystemAssessment, LaudoTdahIntegrativo, validateLaudoTdahIntegrativo } from '../types';
 import { evaluateDsm5Criteria } from '../lib/scoring';
 import { exportTdahEcosystemToHtml } from '../utils/export';
@@ -82,6 +82,37 @@ VI. ENCAMINHAMENTOS E RECOMENDAÇÕES
 2. Continuidade de Psicoterapia Cognitivo-Comportamental voltada para treino de funções executivas e contingências ambientais.
 3. Estruturação de rotinas e suportes ergonômicos e atencionais no trabalho e estudos.`;
   });
+
+  useEffect(() => {
+    if (assessment.laudoData?.aiAssistedSynthesis && assessment.laudoData.aiAssistedSynthesis !== reportText) {
+      setReportText(assessment.laudoData.aiAssistedSynthesis);
+    }
+  }, [assessment.laudoData?.aiAssistedSynthesis]);
+
+  const buildLaudoObject = (customText: string, existing?: LaudoTdahIntegrativo): LaudoTdahIntegrativo => {
+    return {
+      ...existing,
+      identificacao: existing?.identificacao || {
+        nome: p.name || 'Paciente em Avaliação',
+        idade: p.age || 'Não informada',
+        nascimento: p.birthDate || '',
+        documento: '',
+        escolaridade: p.education || '',
+        profissao: p.profession || '',
+        solicitante: 'O Próprio Paciente / Médico Assistente',
+        finalidade: 'Avaliação Diagnóstica de TDAH em Adultos',
+        dataAvaliacao: new Date().toLocaleDateString('pt-BR'),
+        psicologo: p.psychologistName || 'Psicólogo(a)',
+        crp: p.crp || '00/00000'
+      },
+      descricaoDemanda: existing?.descricaoDemanda || assessment.anamneseData?.queixaPrincipal || '',
+      procedimentosUtilizados: existing?.procedimentosUtilizados || ['ASRS-18', 'Anamnese Retrospectiva', 'ETDAH-AD', 'EPF-TDAH', 'BDEFS', 'Heterorrelato', 'Exame Clínico DSM-5-TR'],
+      conclusaoDiagnostica: existing?.conclusaoDiagnostica || `Hipótese diagnóstica de TDAH em adultos - Apresentação ${dsm5.apresentacaoSugerida}`,
+      conclusaoFinal: existing?.conclusaoFinal || `Hipótese diagnóstica de TDAH em adultos - Apresentação ${dsm5.apresentacaoSugerida} (${dsm5.conclusaoGlobal})`,
+      aiAssistedSynthesis: customText,
+      completedAt: existing?.completedAt || new Date().toISOString()
+    };
+  };
 
   const handleGenerateAiReport = async () => {
     try {
@@ -408,13 +439,9 @@ CRP: ${p.crp || '06/150409'}`;
           <textarea
             value={reportText}
             onChange={(e) => {
-              setReportText(e.target.value);
-              if (assessment.laudoData) {
-                onUpdateLaudo({
-                  ...assessment.laudoData,
-                  aiAssistedSynthesis: e.target.value
-                });
-              }
+              const newVal = e.target.value;
+              setReportText(newVal);
+              onUpdateLaudo(buildLaudoObject(newVal, assessment.laudoData));
             }}
             rows={20}
             className="w-full bg-transparent text-xs text-text-main leading-relaxed font-mono outline-none resize-y selection:bg-amber-500/30"

@@ -831,6 +831,7 @@ export function TdahEcosystemResultViewer({ assessment }: { assessment?: any }) 
   const bdefs = assessment.bdefsData;
   const anamnese = assessment.anamneseData;
   const heterorrelato = assessment.heterorrelatoData;
+  const diferenciais = assessment.diferenciaisData;
   const laudo = assessment.laudoData;
 
   return (
@@ -905,30 +906,119 @@ export function TdahEcosystemResultViewer({ assessment }: { assessment?: any }) 
       {(anamnese || heterorrelato) && (
         <div className="p-4 rounded-xl bg-bg-card border border-border-subtle space-y-2 text-xs">
           <h4 className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-            Resgate Retrospectivo & Heterorrelato
+            Resgate Retrospectivo (Anamnese) & Heterorrelato
           </h4>
+          {anamnese?.queixaPrincipal && (
+            <p className="text-text-main/80">
+              <strong>Queixa Principal:</strong> {anamnese.queixaPrincipal}
+            </p>
+          )}
+          {(anamnese?.marcosDesenvolvimento?.idadeAndar || anamnese?.marcosDesenvolvimento?.idadeFalar || anamnese?.marcosDesenvolvimento?.idadeLer) && (
+            <p className="text-text-main/80">
+              <strong>Marcos do Desenvolvimento:</strong>{' '}
+              {[
+                anamnese.marcosDesenvolvimento.idadeAndar ? `Andar: ${anamnese.marcosDesenvolvimento.idadeAndar}` : '',
+                anamnese.marcosDesenvolvimento.idadeFalar ? `Falar: ${anamnese.marcosDesenvolvimento.idadeFalar}` : '',
+                anamnese.marcosDesenvolvimento.idadeLer ? `Ler: ${anamnese.marcosDesenvolvimento.idadeLer}` : ''
+              ].filter(Boolean).join(' • ')}
+            </p>
+          )}
           {anamnese?.marcosDesenvolvimento?.desempenhoAcademicoInfancia && (
             <p className="text-text-main/80">
               <strong>Histórico Escolar Infantil:</strong> {anamnese.marcosDesenvolvimento.desempenhoAcademicoInfancia}
             </p>
           )}
-          {heterorrelato && (
+          {anamnese?.marcosDesenvolvimento?.comportamentoEscola && (
             <p className="text-text-main/80">
-              <strong>Heterorrelato ({heterorrelato.grauParentesco}):</strong> {heterorrelato.concordanciaGeralComAutorrelato} ({heterorrelato.percepcaoDesatencao || 'Sintomas observados'})
+              <strong>Comportamento na Escola:</strong> {anamnese.marcosDesenvolvimento.comportamentoEscola}
+            </p>
+          )}
+          {anamnese?.marcosDesenvolvimento?.esforcoCompensatorioOuApoioFamiliar && (
+            <p className="text-text-main/80">
+              <strong>Estratégias Compensatórias:</strong> {anamnese.marcosDesenvolvimento.esforcoCompensatorioOuApoioFamiliar}
+            </p>
+          )}
+          {anamnese?.historiaFamiliar?.temHistoricoFamiliar && (
+            <p className="text-text-main/80">
+              <strong>Histórico Familiar ({anamnese.historiaFamiliar.parentesAfetados || 'Parentes'}):</strong> {anamnese.historiaFamiliar.detalhes || 'Presente'}
+            </p>
+          )}
+          {(anamnese?.historicoMedicoPsiquiatrico?.diagnosticosAnteriores || anamnese?.historicoMedicoPsiquiatrico?.usoMedicacaoPsicotropica) && (
+            <p className="text-text-main/80">
+              <strong>Histórico Médico / Psiquiátrico:</strong>{' '}
+              {[anamnese.historicoMedicoPsiquiatrico.diagnosticosAnteriores, anamnese.historicoMedicoPsiquiatrico.usoMedicacaoPsicotropica].filter(Boolean).join(' • ')}
+            </p>
+          )}
+          {heterorrelato && (heterorrelato.respondenteNome || heterorrelato.percepcaoDesatencao || heterorrelato.notasClinicasConfronto) && (
+            <div className="pt-2 border-t border-border-subtle/50 space-y-1">
+              <p className="text-text-main/80">
+                <strong>Heterorrelato ({heterorrelato.respondenteNome ? `${heterorrelato.respondenteNome} - ` : ''}{heterorrelato.grauParentesco}):</strong> {heterorrelato.concordanciaGeralComAutorrelato}
+              </p>
+              {heterorrelato.percepcaoDesatencao && (
+                <p className="text-text-main/80"><strong>Desatenção Observada:</strong> {heterorrelato.percepcaoDesatencao}</p>
+              )}
+              {heterorrelato.percepcaoDisfuncaoExecutiva && (
+                <p className="text-text-main/80"><strong>Disfunção Executiva Observada:</strong> {heterorrelato.percepcaoDisfuncaoExecutiva}</p>
+              )}
+              {heterorrelato.notasClinicasConfronto && (
+                <p className="text-text-main/80"><strong>Notas de Triangulação:</strong> {heterorrelato.notasClinicasConfronto}</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Diagnósticos Diferenciais (Etapa 7) */}
+      {diferenciais && (
+        <div className="p-4 rounded-xl bg-bg-card border border-border-subtle space-y-2 text-xs">
+          <h4 className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+            Mapeamento de Diagnósticos Diferenciais & Comorbidades (DSM-5-TR)
+          </h4>
+          {diferenciais.items && Object.values(diferenciais.items).length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {Object.values(diferenciais.items).map((item: any) => (
+                <div key={item.id} className="p-2.5 rounded-lg bg-bg-sidebar/40 border border-border-subtle">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-text-main text-[11px]">{item.title}</span>
+                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-white/5 text-amber-300 border border-white/10">
+                      {item.status === 'descartado' || item.status === 'ruled_out'
+                        ? 'Descartado'
+                        : item.status === 'comorbidade_provavel' || item.status === 'comorbidity'
+                        ? 'Comorbidade'
+                        : item.status === 'investigacao_adicional_necessaria'
+                        ? 'Investigar +'
+                        : 'Não Avaliado'}
+                    </span>
+                  </div>
+                  {item.notes && <p className="text-[10px] text-text-dim mt-1">{item.notes}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+          {diferenciais.conclusaoDiferencial && (
+            <p className="text-text-main/80 pt-1">
+              <strong>Síntese Diferencial:</strong> {diferenciais.conclusaoDiferencial}
             </p>
           )}
         </div>
       )}
 
       {/* Laudo Síntese */}
-      {laudo?.aiAssistedSynthesis && (
+      {(laudo?.aiAssistedSynthesis || laudo?.conclusaoFinal || laudo?.conclusaoDiagnostica) && (
         <div className="p-5 rounded-2xl bg-bg-card border border-border-subtle space-y-3">
           <h4 className="text-xs font-black uppercase tracking-wider text-amber-400 border-b border-border-subtle pb-2">
             Laudo Clínico e Conclusão Diagnóstica (CFP 06/2019)
           </h4>
-          <div className="text-xs text-text-main/85 leading-relaxed font-mono whitespace-pre-wrap max-h-96 overflow-y-auto pr-1">
-            {laudo.aiAssistedSynthesis}
-          </div>
+          {(laudo?.conclusaoFinal || laudo?.conclusaoDiagnostica) && (
+            <p className="text-xs text-amber-300 font-bold">
+              {laudo.conclusaoFinal || laudo.conclusaoDiagnostica}
+            </p>
+          )}
+          {laudo?.aiAssistedSynthesis && (
+            <div className="text-xs text-text-main/85 leading-relaxed font-mono whitespace-pre-wrap max-h-96 overflow-y-auto pr-1">
+              {laudo.aiAssistedSynthesis}
+            </div>
+          )}
         </div>
       )}
     </div>

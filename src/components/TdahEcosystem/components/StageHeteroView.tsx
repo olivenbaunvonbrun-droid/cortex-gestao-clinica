@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { HeterorrelatoData } from '../types';
 import { Users, CheckCircle2, ArrowRight, Info, Sparkles, Zap } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -29,6 +29,12 @@ export default function StageHeteroView({
   onNextStage
 }: StageHeteroViewProps) {
   const [formData, setFormData] = useState<HeterorrelatoData>(heterorrelatoData || DEFAULT_HETERO);
+
+  useEffect(() => {
+    if (heterorrelatoData) {
+      setFormData(heterorrelatoData);
+    }
+  }, [heterorrelatoData]);
 
   const updateField = (key: keyof HeterorrelatoData, val: any) => {
     const updated = {

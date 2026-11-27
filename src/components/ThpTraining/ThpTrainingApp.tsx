@@ -337,7 +337,7 @@ export default function ThpTrainingApp({ activePatientId, lockPatient = false, u
   useEffect(() => {
     const loadPatients = async () => {
       try {
-        const all = await db.pacientes.toArray();
+        const all = (await db.pacientes.toArray()).filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
         const mapped = await Promise.all(
           all.map(async (p) => {
             const prontuario = await db.prontuarios.get(p.id);

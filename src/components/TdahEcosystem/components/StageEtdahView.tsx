@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { EtdahData } from '../types';
 import { ETDAH_QUESTIONS, ETDAH_FACTORS, ETDAH_SCALE_OPTIONS } from '../data/etdahData';
 import { calculateEtdahScoring } from '../lib/scoring';
@@ -19,6 +19,12 @@ export default function StageEtdahView({
 }: StageEtdahViewProps) {
   const [answers, setAnswers] = useState<Record<number, number>>(etdahData?.answers || {});
   const [selectedFactorFilter, setSelectedFactorFilter] = useState<number | 'all'>('all');
+
+  useEffect(() => {
+    if (etdahData?.answers && Object.keys(etdahData.answers).length > 0) {
+      setAnswers(etdahData.answers);
+    }
+  }, [etdahData]);
 
   const handleSelectOption = (questionId: number, val: number) => {
     const nextAnswers = { ...answers, [questionId]: val };

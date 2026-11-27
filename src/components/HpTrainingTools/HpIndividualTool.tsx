@@ -127,7 +127,7 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
   useEffect(() => {
     const loadPatients = async () => {
       try {
-        const list = await db.pacientes.toArray();
+        const list = (await db.pacientes.toArray()).filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
         setPatients(list);
         if (activePatientId) {
           setSelectedPatientId(activePatientId);

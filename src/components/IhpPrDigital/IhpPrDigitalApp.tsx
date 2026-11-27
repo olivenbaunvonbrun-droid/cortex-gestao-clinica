@@ -71,7 +71,7 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
   // Load patients and pre-select activePatientId
   useEffect(() => {
     const loadPatients = async () => {
-      const all = await db.pacientes.toArray();
+      const all = (await db.pacientes.toArray()).filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
       setPatients(all);
       if (activePatientId) {
         setSelectedPatientId(String(activePatientId));

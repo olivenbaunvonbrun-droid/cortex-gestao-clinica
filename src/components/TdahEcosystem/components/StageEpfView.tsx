@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { EpfData } from '../types';
 import { EPF_QUESTIONS, EPF_DOMAINS, EPF_SCALE_OPTIONS } from '../data/epfData';
 import { calculateEpfScoring } from '../lib/scoring';
@@ -19,6 +19,12 @@ export default function StageEpfView({
 }: StageEpfViewProps) {
   const [answers, setAnswers] = useState<Record<number, number>>(epfData?.answers || {});
   const [selectedDomainFilter, setSelectedDomainFilter] = useState<number | 'all'>('all');
+
+  useEffect(() => {
+    if (epfData?.answers && Object.keys(epfData.answers).length > 0) {
+      setAnswers(epfData.answers);
+    }
+  }, [epfData]);
 
   const handleSelectOption = (questionId: number, val: number) => {
     const nextAnswers = { ...answers, [questionId]: val };
@@ -65,7 +71,7 @@ export default function StageEpfView({
               Etapa 4 do Protocolo
             </span>
             <span className="text-[10px] text-text-dim font-bold uppercase tracking-wider">
-              {totalAnswered}/58 Itens Respondidos
+              {totalAnswered}/{EPF_QUESTIONS.length} Itens Respondidos
             </span>
           </div>
           <h2 className="text-base font-black uppercase tracking-wider text-text-main flex items-center gap-2">
@@ -180,7 +186,7 @@ export default function StageEpfView({
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h4 className="text-xs font-black uppercase tracking-wider text-text-dim flex items-center gap-2">
-            <span>Caderno de Itens da EPF-TDAH (58 Itens)</span>
+            <span>Caderno de Itens da EPF-TDAH ({EPF_QUESTIONS.length} Itens)</span>
             <span className="text-[9px] font-mono opacity-60">
               {filteredQuestions.length} mostrados
             </span>
@@ -197,7 +203,7 @@ export default function StageEpfView({
                   : "bg-white/[0.02] text-text-dim border-white/[0.06] hover:bg-white/[0.05]"
               )}
             >
-              Todos (58)
+              Todos ({EPF_QUESTIONS.length})
             </button>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(dId => (
               <button
@@ -269,12 +275,12 @@ export default function StageEpfView({
       {/* Navegação Inferior */}
       <div className="pt-4 border-t border-border-subtle flex items-center justify-between">
         <div className="text-xs text-text-dim">
-          {totalAnswered === 58 ? (
+          {totalAnswered >= EPF_QUESTIONS.length ? (
             <span className="text-emerald-400 font-bold flex items-center gap-1.5">
               <CheckCircle2 size={14} /> EPF-TDAH Completo
             </span>
           ) : (
-            <span>{totalAnswered} de 58 itens preenchidos</span>
+            <span>{totalAnswered} de {EPF_QUESTIONS.length} itens preenchidos</span>
           )}
         </div>
 

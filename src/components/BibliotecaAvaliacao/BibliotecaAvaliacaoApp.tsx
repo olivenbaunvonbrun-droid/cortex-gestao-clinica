@@ -43,11 +43,11 @@ export default function App({ activePatientId, lockPatient, userId, onClose }: B
   // Load all patients on mount
   useEffect(() => {
     db.pacientes.toArray().then(all => {
-      setPatients(all);
+      setPatients(all.filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId)));
     }).catch(err => {
       console.error("Erro ao listar pacientes:", err);
     });
-  }, []);
+  }, [activePatientId]);
 
   // Update selectedPatientId when activePatientId changes from props
   useEffect(() => {

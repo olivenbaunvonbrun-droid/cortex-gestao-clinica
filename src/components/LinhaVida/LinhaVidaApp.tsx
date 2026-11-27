@@ -82,7 +82,7 @@ export default function LinhaVidaApp({ activePatientId, lockPatient = false, use
   // Load patients and pre-select
   useEffect(() => {
     const loadPatients = async () => {
-      const all = await db.pacientes.toArray();
+      const all = (await db.pacientes.toArray()).filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
       setPatients(all);
       if (activePatientId) {
         setSelectedPatientId(String(activePatientId));

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   TdahEcosystemAssessment, 
   EvaluationStage, 
@@ -59,6 +59,78 @@ interface TdahEcosystemAppProps {
   onClose?: () => void;
   openTool?: (toolId: string, patientId?: string | null) => void;
 }
+
+const computeStageStatuses = (assessment: TdahEcosystemAssessment): Record<EvaluationStage, StageStatus> => {
+  const s: Record<EvaluationStage, StageStatus> = {
+    overview: 'in_progress',
+    asrs18: 'pending',
+    anamnese: 'pending',
+    etdah: 'pending',
+    epf: 'pending',
+    bdefs: 'pending',
+    heterorrelato: 'pending',
+    diferenciais: 'pending',
+    laudo: 'pending'
+  };
+
+  const asrsCount = Object.keys(assessment.asrsData?.answers || {}).length;
+  s.asrs18 = asrsCount >= 18 ? 'completed' : (asrsCount > 0 ? 'in_progress' : 'pending');
+
+  const anam = assessment.anamneseData;
+  const hasAnamneseMilestone = Boolean(
+    anam?.marcosDesenvolvimento?.idadeAndar?.trim() ||
+    anam?.marcosDesenvolvimento?.desempenhoAcademicoInfancia?.trim() ||
+    anam?.marcosDesenvolvimento?.comportamentoEscola?.trim() ||
+    anam?.marcosDesenvolvimento?.esforcoCompensatorioOuApoioFamiliar?.trim()
+  );
+  const hasAnyAnamnese = Boolean(
+    hasAnamneseMilestone ||
+    anam?.queixaPrincipal?.trim() ||
+    anam?.historiaFamiliar?.parentesAfetados?.trim() ||
+    anam?.historicoMedicoPsiquiatrico?.diagnosticosAnteriores?.trim() ||
+    anam?.historicoMedicoPsiquiatrico?.historicoSono?.trim()
+  );
+  s.anamnese = (anam?.queixaPrincipal?.trim() && hasAnamneseMilestone) ? 'completed' : (hasAnyAnamnese ? 'in_progress' : 'pending');
+
+  const etdahCount = Object.keys(assessment.etdahData?.answers || {}).length;
+  s.etdah = etdahCount >= ETDAH_QUESTIONS.length ? 'completed' : (etdahCount > 0 ? 'in_progress' : 'pending');
+
+  const epfCount = Object.keys(assessment.epfData?.answers || {}).length;
+  s.epf = epfCount >= EPF_QUESTIONS.length ? 'completed' : (epfCount > 0 ? 'in_progress' : 'pending');
+
+  const bdefsCount = Object.keys(assessment.bdefsData?.answers || {}).length;
+  s.bdefs = bdefsCount >= BDEFS_QUESTIONS.length ? 'completed' : (bdefsCount > 0 ? 'in_progress' : 'pending');
+
+  const hetero = assessment.heterorrelatoData;
+  const hasHeteroContent = Boolean(
+    hetero?.respondenteNome?.trim() ||
+    hetero?.percepcaoDesatencao?.trim() ||
+    hetero?.percepcaoHiperatividadeImpulsividade?.trim() ||
+    hetero?.percepcaoDisfuncaoExecutiva?.trim() ||
+    hetero?.notasClinicasConfronto?.trim()
+  );
+  s.heterorrelato = (hetero?.respondenteNome?.trim() && (hetero?.percepcaoDesatencao?.trim() || hetero?.notasClinicasConfronto?.trim()))
+    ? 'completed'
+    : (hasHeteroContent ? 'in_progress' : 'pending');
+
+  const diff = assessment.diferenciaisData;
+  const hasDiffEvaluated = Boolean(
+    diff && (
+      Object.values(diff.items || {}).some(i => i.status !== 'nao_avaliado' || Boolean(i.notes?.trim())) ||
+      diff.conclusaoDiferencial?.trim()
+    )
+  );
+  s.diferenciais = hasDiffEvaluated ? 'completed' : (diff ? 'in_progress' : 'pending');
+
+  s.laudo = (assessment.laudoData?.aiAssistedSynthesis?.trim() || assessment.laudoData?.conclusaoFinal?.trim() || assessment.laudoData?.conclusaoDiagnostica?.trim())
+    ? 'completed'
+    : (assessment.laudoData ? 'in_progress' : 'pending');
+
+  const doneCount = Object.entries(s).filter(([k, v]) => k !== 'overview' && v === 'completed').length;
+  s.overview = doneCount >= 4 ? 'completed' : 'in_progress';
+
+  return s;
+};
 
 export default function TdahEcosystemApp({
   activePatientId,
@@ -134,12 +206,13 @@ export default function TdahEcosystemApp({
   useEffect(() => {
     const loadPatients = async () => {
       try {
-        const all = await db.pacientes.toArray();
+        const all = (await db.pacientes.toArray()).filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
         setPatients(all);
         if (activePatientId) {
           setSelectedPatientId(String(activePatientId));
         } else if (all.length > 0 && !selectedPatientId) {
-          setSelectedPatientId(String(all[0].id));
+          const caua = all.find(p => p.nome && p.nome.toLowerCase().includes('cauã'));
+          setSelectedPatientId(String(caua ? caua.id : all[0].id));
         }
       } catch (err) {
         console.error("Error loading patients in TDAH Ecosystem:", err);
@@ -148,66 +221,120 @@ export default function TdahEcosystemApp({
     loadPatients();
   }, [activePatientId]);
 
+  const loadedPatientIdRef = useRef<string>('');
+  const isInternalBroadcastRef = useRef<boolean>(false);
+
+  // Sync currentStage when initialStage prop changes
+  useEffect(() => {
+    if (initialStage) {
+      setCurrentStage(initialStage);
+    }
+  }, [initialStage]);
+
+  // Listen to updates from other open windows of TdahEcosystemApp for the same patient
+  useEffect(() => {
+    const handleExternalUpdate = (e: Event) => {
+      if (isInternalBroadcastRef.current) return;
+      const customEvent = e as CustomEvent<{ patientId: string; assessment: TdahEcosystemAssessment }>;
+      if (customEvent.detail && String(customEvent.detail.patientId) === String(selectedPatientId)) {
+        setAssessment(customEvent.detail.assessment);
+      }
+    };
+    window.addEventListener('cortex-tdah-ecosystem-updated', handleExternalUpdate);
+    return () => window.removeEventListener('cortex-tdah-ecosystem-updated', handleExternalUpdate);
+  }, [selectedPatientId]);
+
   // Load or Initialize Assessment when selectedPatientId changes
   useEffect(() => {
-    if (!selectedPatientId) return;
+    if (!selectedPatientId) return undefined;
 
+    const currentPatient = patients.find(p => String(p.id) === String(selectedPatientId));
+    const patInfo: PatientInfo = {
+      id: selectedPatientId,
+      name: currentPatient?.nome || 'Paciente Selecionado',
+      age: currentPatient?.nascimento ? String(new Date().getFullYear() - new Date(currentPatient.nascimento).getFullYear()) : '',
+      birthDate: currentPatient?.nascimento || '',
+      education: currentPatient?.escolaridade || '',
+      profession: currentPatient?.profissao || '',
+      phone: currentPatient?.telefone || '',
+      psychologistName: settings.professionalName,
+      crp: settings.professionalCRP
+    };
+
+    // If the patient was already loaded in memory, only refresh patientInfo metadata without re-fetching from DB
+    if (loadedPatientIdRef.current === String(selectedPatientId)) {
+      setAssessment(prev => {
+        const next: TdahEcosystemAssessment = {
+          ...prev,
+          patientInfo: {
+            ...prev.patientInfo,
+            ...patInfo
+          }
+        };
+        next.stageStatuses = computeStageStatuses(next);
+        return next;
+      });
+      return undefined;
+    }
+
+    let isCancelled = false;
     const loadAssessment = async () => {
       const existing = await tdahEcosystemDbWrapper.getAssessment(selectedPatientId);
-      const currentPatient = patients.find(p => String(p.id) === String(selectedPatientId));
-
-      const patInfo: PatientInfo = {
-        id: selectedPatientId,
-        name: currentPatient?.nome || 'Paciente Selecionado',
-        age: currentPatient?.nascimento ? String(new Date().getFullYear() - new Date(currentPatient.nascimento).getFullYear()) : '',
-        birthDate: currentPatient?.nascimento || '',
-        education: currentPatient?.escolaridade || '',
-        profession: currentPatient?.profissao || '',
-        phone: currentPatient?.telefone || '',
-        psychologistName: settings.professionalName,
-        crp: settings.professionalCRP
-      };
+      if (isCancelled) return;
+      loadedPatientIdRef.current = String(selectedPatientId);
 
       if (existing) {
-        setAssessment({
+        const nextAssessment: TdahEcosystemAssessment = {
           ...existing,
+          patientId: selectedPatientId,
           patientInfo: {
             ...existing.patientInfo,
             ...patInfo
           }
-        });
+        };
+        nextAssessment.stageStatuses = computeStageStatuses(nextAssessment);
+        setAssessment(nextAssessment);
       } else {
-        setAssessment(prev => ({
-          ...prev,
+        // Fresh assessment for the newly selected patient (never leak previous patient's data)
+        const freshAssessment: TdahEcosystemAssessment = {
           id: String(Date.now()),
           patientId: selectedPatientId,
           patientInfo: patInfo,
-          currentStage: initialStage
-        }));
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          currentStage: initialStage,
+          stageStatuses: {
+            overview: 'in_progress',
+            asrs18: 'pending',
+            anamnese: 'pending',
+            etdah: 'pending',
+            epf: 'pending',
+            bdefs: 'pending',
+            heterorrelato: 'pending',
+            diferenciais: 'pending',
+            laudo: 'pending'
+          }
+        };
+        setAssessment(freshAssessment);
       }
     };
 
     loadAssessment();
+    return () => {
+      isCancelled = true;
+    };
   }, [selectedPatientId, patients, settings]);
+
+  // Ensure loadedPatientIdRef resets whenever selectedPatientId changes so it always loads the selected patient's assessment
+  useEffect(() => {
+    if (loadedPatientIdRef.current && loadedPatientIdRef.current !== String(selectedPatientId)) {
+      loadedPatientIdRef.current = '';
+    }
+  }, [selectedPatientId]);
 
   // Compute Stage Statuses dynamically
   const stageStatuses = useMemo<Record<EvaluationStage, StageStatus>>(() => {
-    const s = { ...assessment.stageStatuses };
-
-    // Overview is completed if at least 4 stages are completed
-    s.asrs18 = assessment.asrsData && Object.keys(assessment.asrsData.answers || {}).length >= 18 ? 'completed' : (assessment.asrsData ? 'in_progress' : 'pending');
-    s.anamnese = assessment.anamneseData?.marcosDesenvolvimento?.idadeAndar ? 'completed' : (assessment.anamneseData?.queixaPrincipal ? 'in_progress' : 'pending');
-    s.etdah = assessment.etdahData && Object.keys(assessment.etdahData.answers || {}).length >= 69 ? 'completed' : (assessment.etdahData ? 'in_progress' : 'pending');
-    s.epf = assessment.epfData && Object.keys(assessment.epfData.answers || {}).length >= 58 ? 'completed' : (assessment.epfData ? 'in_progress' : 'pending');
-    s.bdefs = assessment.bdefsData && Object.keys(assessment.bdefsData.answers || {}).length >= 89 ? 'completed' : (assessment.bdefsData ? 'in_progress' : 'pending');
-    s.heterorrelato = assessment.heterorrelatoData?.respondenteNome ? 'completed' : 'pending';
-    s.diferenciais = assessment.diferenciaisData ? 'completed' : 'pending';
-    s.laudo = assessment.laudoData ? 'completed' : 'pending';
-
-    const doneCount = Object.entries(s).filter(([k, v]) => k !== 'overview' && v === 'completed').length;
-    s.overview = doneCount >= 4 ? 'completed' : 'in_progress';
-
-    return s;
+    return computeStageStatuses(assessment);
   }, [assessment]);
 
   // Overall Completion Percentage
@@ -221,69 +348,55 @@ export default function TdahEcosystemApp({
     return Math.round((completedCount / stagesToCheck.length) * 100);
   }, [stageStatuses]);
 
+  // Helper to update assessment state, recalculate stageStatuses, and persist to localStorage + Dexie
+  const applyAssessmentPatch = (patch: Partial<TdahEcosystemAssessment>) => {
+    setAssessment(prev => {
+      const next: TdahEcosystemAssessment = {
+        ...prev,
+        ...patch,
+        patientId: selectedPatientId || prev.patientId,
+        updatedAt: new Date().toISOString()
+      };
+      next.stageStatuses = computeStageStatuses(next);
+      isInternalBroadcastRef.current = true;
+      tdahEcosystemDbWrapper.saveDraftLocally(next, userId).finally(() => {
+        isInternalBroadcastRef.current = false;
+      });
+      return next;
+    });
+  };
+
   // Handlers for stage updates
   const handleUpdateAsrs = (asrsData: AsrsData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, asrsData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ asrsData });
   };
 
   const handleUpdateAnamnese = (anamneseData: AnamneseData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, anamneseData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ anamneseData });
   };
 
   const handleUpdateEtdah = (etdahData: EtdahData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, etdahData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ etdahData });
   };
 
   const handleUpdateEpf = (epfData: EpfData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, epfData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ epfData });
   };
 
   const handleUpdateBdefs = (bdefsData: BdefsData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, bdefsData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ bdefsData });
   };
 
   const handleUpdateHeterorrelato = (heterorrelatoData: HeterorrelatoData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, heterorrelatoData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ heterorrelatoData });
   };
 
   const handleUpdateDiferenciais = (diferenciaisData: DiferenciaisData) => {
-    setAssessment(prev => {
-      const updated = { ...prev, diferenciaisData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ diferenciaisData });
   };
 
   const handleUpdateLaudo = (laudoData: LaudoTdahIntegrativo) => {
-    setAssessment(prev => {
-      const updated = { ...prev, laudoData, updatedAt: new Date().toISOString() };
-      tdahEcosystemDbWrapper.saveDraftLocally(updated);
-      return updated;
-    });
+    applyAssessmentPatch({ laudoData });
   };
 
   const handleSaveToProntuario = async () => {
@@ -504,7 +617,10 @@ export default function TdahEcosystemApp({
     };
 
     setAssessment(simulatedAssessment);
-    tdahEcosystemDbWrapper.saveDraftLocally(simulatedAssessment);
+    isInternalBroadcastRef.current = true;
+    tdahEcosystemDbWrapper.saveDraftLocally(simulatedAssessment, userId).finally(() => {
+      isInternalBroadcastRef.current = false;
+    });
     toast.success('Ecossistema simulado com sucesso em todas as 8 etapas!');
   };
 
@@ -602,7 +718,9 @@ export default function TdahEcosystemApp({
         <div className="max-w-7xl mx-auto space-y-6">
           {currentStage === 'overview' && (
             <StageOverviewView
+              key={`overview-${selectedPatientId}`}
               assessment={assessment}
+              stageStatuses={stageStatuses}
               onNavigateStage={setCurrentStage}
               onSaveToProntuario={handleSaveToProntuario}
               onPrintLaudo={handlePrintLaudo}
@@ -612,6 +730,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'asrs18' && (
             <StageAsrsView
+              key={`asrs18-${selectedPatientId}`}
               patientId={selectedPatientId}
               asrsData={assessment.asrsData}
               onUpdateAsrs={handleUpdateAsrs}
@@ -622,6 +741,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'anamnese' && (
             <StageAnamneseView
+              key={`anamnese-${selectedPatientId}`}
               anamneseData={assessment.anamneseData}
               onUpdateAnamnese={handleUpdateAnamnese}
               onNextStage={() => setCurrentStage('etdah')}
@@ -630,6 +750,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'etdah' && (
             <StageEtdahView
+              key={`etdah-${selectedPatientId}`}
               etdahData={assessment.etdahData}
               onUpdateEtdah={handleUpdateEtdah}
               onNextStage={() => setCurrentStage('epf')}
@@ -638,6 +759,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'epf' && (
             <StageEpfView
+              key={`epf-${selectedPatientId}`}
               epfData={assessment.epfData}
               onUpdateEpf={handleUpdateEpf}
               onNextStage={() => setCurrentStage('bdefs')}
@@ -646,6 +768,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'bdefs' && (
             <StageBdefsView
+              key={`bdefs-${selectedPatientId}`}
               bdefsData={assessment.bdefsData}
               onUpdateBdefs={handleUpdateBdefs}
               onNextStage={() => setCurrentStage('heterorrelato')}
@@ -654,6 +777,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'heterorrelato' && (
             <StageHeteroView
+              key={`heterorrelato-${selectedPatientId}`}
               heterorrelatoData={assessment.heterorrelatoData}
               onUpdateHeterorrelato={handleUpdateHeterorrelato}
               onNextStage={() => setCurrentStage('diferenciais')}
@@ -662,6 +786,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'diferenciais' && (
             <StageDifferentialView
+              key={`diferenciais-${selectedPatientId}`}
               diferenciaisData={assessment.diferenciaisData}
               onUpdateDiferenciais={handleUpdateDiferenciais}
               onNextStage={() => setCurrentStage('laudo')}
@@ -670,6 +795,7 @@ export default function TdahEcosystemApp({
 
           {currentStage === 'laudo' && (
             <StageLaudoView
+              key={`laudo-${selectedPatientId}`}
               assessment={assessment}
               onUpdateLaudo={handleUpdateLaudo}
               onSaveToProntuario={handleSaveToProntuario}

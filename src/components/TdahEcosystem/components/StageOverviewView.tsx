@@ -1,7 +1,8 @@
 import React from 'react';
 import { 
   TdahEcosystemAssessment, 
-  EvaluationStage 
+  EvaluationStage,
+  StageStatus
 } from '../types';
 import { evaluateDsm5Criteria } from '../lib/scoring';
 import { 
@@ -27,6 +28,7 @@ import { STAGES_CONFIG } from './TdahStageStepper';
 
 interface StageOverviewViewProps {
   assessment: TdahEcosystemAssessment;
+  stageStatuses?: Record<EvaluationStage, StageStatus>;
   onNavigateStage: (stage: EvaluationStage) => void;
   onSaveToProntuario: () => void;
   onPrintLaudo: () => void;
@@ -35,6 +37,7 @@ interface StageOverviewViewProps {
 
 export default function StageOverviewView({
   assessment,
+  stageStatuses,
   onNavigateStage,
   onSaveToProntuario,
   onPrintLaudo,
@@ -203,7 +206,7 @@ export default function StageOverviewView({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {STAGES_CONFIG.filter(s => s.id !== 'overview').map((stage) => {
             const Icon = stage.icon;
-            const status = assessment.stageStatuses[stage.id] || 'pending';
+            const status = stageStatuses?.[stage.id] || assessment.stageStatuses?.[stage.id] || 'pending';
             const isCompleted = status === 'completed';
             const isInProgress = status === 'in_progress';
 
@@ -217,7 +220,7 @@ export default function StageOverviewView({
                 break;
               case 'anamnese':
                 stageDescription = 'Resgate histórico da infância (<12 anos), marcos, boletins e histórico familiar.';
-                metaBadge = assessment.anamneseData?.marcosDesenvolvimento?.idadeAndar ? 'Preenchida' : 'Pendente';
+                metaBadge = isCompleted ? 'Preenchida' : (isInProgress ? 'Em Preenchimento' : 'Pendente');
                 break;
               case 'etdah':
                 stageDescription = 'Escala normatizada (69 itens) avaliando 5 fatores de sintomas e intensidade.';

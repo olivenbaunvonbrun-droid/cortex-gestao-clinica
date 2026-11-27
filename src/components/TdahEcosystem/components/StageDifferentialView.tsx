@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { DiferenciaisData, DifferentialItem } from '../types';
 import { DIFFERENTIAL_CONDITIONS } from '../data/differentialData';
 import { ShieldAlert, CheckCircle2, ArrowRight, AlertTriangle, Clock, Activity, Sparkles, Zap } from 'lucide-react';
@@ -31,6 +31,12 @@ export default function StageDifferentialView({
   onNextStage
 }: StageDifferentialViewProps) {
   const [data, setData] = useState<DiferenciaisData>(diferenciaisData || DEFAULT_DIFERENCIAIS);
+
+  useEffect(() => {
+    if (diferenciaisData) {
+      setData(diferenciaisData);
+    }
+  }, [diferenciaisData]);
 
   const updateItemStatus = (id: string, status: DifferentialItem['status']) => {
     setData(prev => {

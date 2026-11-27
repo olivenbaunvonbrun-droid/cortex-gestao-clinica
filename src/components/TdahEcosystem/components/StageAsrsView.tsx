@@ -24,6 +24,13 @@ export default function StageAsrsView({
   const [answers, setAnswers] = useState<Record<number, number>>(asrsData?.answers || {});
   const [isImporting, setIsImporting] = useState(false);
 
+  // Sync local answers whenever asrsData prop is loaded or updated asynchronously
+  useEffect(() => {
+    if (asrsData?.answers && Object.keys(asrsData.answers).length > 0) {
+      setAnswers(asrsData.answers);
+    }
+  }, [asrsData]);
+
   // Try importing from existing Cortex ASRS entries if available
   useEffect(() => {
     const importFromExisting = async () => {
@@ -59,7 +66,7 @@ export default function StageAsrsView({
       }
     };
     importFromExisting();
-  }, [patientId]);
+  }, [patientId, asrsData]);
 
   const handleSelectOption = (questionId: number, freq: number) => {
     const nextAnswers = { ...answers, [questionId]: freq };

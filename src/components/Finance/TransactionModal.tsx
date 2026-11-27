@@ -37,7 +37,7 @@ export default function TransactionModal({ transaction, isOpen, onClose }: Trans
   });
 
   useEffect(() => {
-    db.pacientes.toArray().then(setPatients);
+    db.pacientes.toArray().then(all => setPatients(all.filter(p => p.status !== 'inativo' || p.id === transaction?.pacienteId)));
     if (transaction) {
       setFormData(transaction);
     } else {

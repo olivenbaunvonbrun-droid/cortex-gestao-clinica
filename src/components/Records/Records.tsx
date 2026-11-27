@@ -420,7 +420,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                     </div>
                   )}
 
-                  {['evolution', 'incompativel', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic'].includes(event.type) ? (
+                  {['evolution', 'incompativel', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'tdah', 'tdah-ecosystem', 'rid', 'ysq', 'ihs', 'thp', 'psicometrik'].includes(event.type) ? (
                     <div className="text-[12px] text-text-main/80 line-clamp-2 record-entry-summary prose prose-invert prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: event.content }} />
                   ) : (
                     <p className="text-[11px] text-text-dim leading-relaxed truncate">{event.content}</p>
@@ -692,7 +692,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
 
   const loadPatients = async () => {
     const all = await db.pacientes.toArray();
-    const filtered = all.filter(p => p.nome.toLowerCase().includes(searchTerm.toLowerCase()));
+    const filtered = all.filter(p => (p.status !== 'inativo' || p.id === preSelectedPatientId || p.id === selectedPatient?.id) && p.nome.toLowerCase().includes(searchTerm.toLowerCase()));
     setPatients(filtered);
   };
 

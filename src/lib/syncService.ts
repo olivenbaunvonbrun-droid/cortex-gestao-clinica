@@ -21,8 +21,11 @@ function cleanUndefinedFields(obj: any): any {
     const newObj: any = {};
     for (const key of Object.keys(obj)) {
       if (obj[key] !== undefined) {
-        // Strip heavy base64 logo/signature to fit Firestore 1MB limits
+        // Strip heavy base64 logo/signature/profile photo to fit Firestore 1MB limits
         if ((key === 'logoUrl' || key === 'signatureUrl') && typeof obj[key] === 'string' && obj[key].startsWith('data:')) {
+          continue;
+        }
+        if (key === 'fotoPerfilDataUrl' && typeof obj[key] === 'string' && obj[key].startsWith('data:') && obj[key].length > 350000) {
           continue;
         }
         newObj[key] = typeof obj[key] === 'object' ? cleanUndefinedFields(obj[key]) : obj[key];
@@ -66,8 +69,23 @@ function updateSyncState(newState: Partial<SyncState>) {
 let isSyncInProgress = false;
 
 const getLatestProntuarioTimestamp = (item: any) => {
-  if (!item || !item.entradas || !Array.isArray(item.entradas) || item.entradas.length === 0) return 0;
-  return Math.max(...item.entradas.map((e: any) => e.timestamp || 0));
+  if (!item) return 0;
+  const updatedMs = item.updatedAt ? (typeof item.updatedAt === 'number' ? item.updatedAt : Date.parse(item.updatedAt) || 0) : 0;
+  if (!item.entradas || !Array.isArray(item.entradas) || item.entradas.length === 0) return updatedMs;
+  const maxEntry = Math.max(...item.entradas.map((e: any) => e.timestamp || 0));
+  return Math.max(updatedMs, maxEntry);
+};
+
+const getItemTimestamp = (tableName: string, item: any): number => {
+  if (!item) return 0;
+  if (tableName === 'prontuarios') {
+    return getLatestProntuarioTimestamp(item);
+  }
+  if (item.updatedAt) {
+    const parsed = typeof item.updatedAt === 'number' ? item.updatedAt : Date.parse(item.updatedAt);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
 };
 
 /**
@@ -263,6 +281,24 @@ export const syncService = {
               if (localMax > remoteMax) {
                 itemsToUpload.push(localItem);
               }
+            } else if (name === 'pacientes') {
+              const localTs = getItemTimestamp(name, localItem);
+              const remoteTs = getItemTimestamp(name, remoteItem);
+              if (localTs > remoteTs) {
+                itemsToUpload.push(localItem);
+              } else if (localTs === 0 && remoteTs === 0) {
+                const localStatus = localItem.status || 'ativo';
+                const remoteStatus = remoteItem.status || 'ativo';
+                if (localStatus !== remoteStatus && localStatus === 'inativo') {
+                  itemsToUpload.push({ ...localItem, updatedAt: new Date().toISOString() });
+                }
+              }
+            } else {
+              const localTs = getItemTimestamp(name, localItem);
+              const remoteTs = getItemTimestamp(name, remoteItem);
+              if (localTs > 0 && localTs > remoteTs) {
+                itemsToUpload.push(localItem);
+              }
             }
           }
           if (itemsToUpload.length > 0) {
@@ -295,6 +331,34 @@ export const syncService = {
               const localMax = getLatestProntuarioTimestamp(localItem);
               const remoteMax = getLatestProntuarioTimestamp(remoteItem);
               if (remoteMax > localMax) {
+                await localTable.put(remoteItem);
+              }
+            } else if (name === 'pacientes') {
+              const localTs = getItemTimestamp(name, localItem);
+              const remoteTs = getItemTimestamp(name, remoteItem);
+              if (remoteTs > localTs) {
+                // Preserve local base64 photo if remote stripped it for 1MB limit
+                const mergedPatient = {
+                  ...remoteItem,
+                  fotoPerfilDataUrl: remoteItem.fotoPerfilDataUrl || localItem.fotoPerfilDataUrl
+                };
+                await localTable.put(mergedPatient);
+              } else if (localTs === 0 && remoteTs === 0) {
+                const localStatus = localItem.status || 'ativo';
+                const remoteStatus = remoteItem.status || 'ativo';
+                if (localStatus !== remoteStatus && remoteStatus === 'inativo') {
+                  await localTable.put({
+                    ...localItem,
+                    ...remoteItem,
+                    status: 'inativo',
+                    fotoPerfilDataUrl: remoteItem.fotoPerfilDataUrl || localItem.fotoPerfilDataUrl
+                  });
+                }
+              }
+            } else {
+              const localTs = getItemTimestamp(name, localItem);
+              const remoteTs = getItemTimestamp(name, remoteItem);
+              if (remoteTs > 0 && remoteTs > localTs) {
                 await localTable.put(remoteItem);
               }
             }

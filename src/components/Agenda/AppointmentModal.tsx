@@ -53,7 +53,7 @@ export default function AppointmentModal({ appointment, initialDate, isOpen, onC
   });
 
   useEffect(() => {
-    db.pacientes.toArray().then(setPatients);
+    db.pacientes.toArray().then(all => setPatients(all.filter(p => p.status !== 'inativo' || p.id === appointment?.pacienteId)));
     db.settings.get('ufState').then(item => {
       if (item) setUfState(item.value);
     });
