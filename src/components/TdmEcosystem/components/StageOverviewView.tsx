@@ -11,17 +11,28 @@ import {
   Stethoscope,
   ArrowRight,
   CheckCircle2,
-  Info
+  Info,
+  Zap,
+  Save,
+  Printer
 } from 'lucide-react';
 
 interface StageOverviewViewProps {
   assessment: TdmEcosystemAssessment;
   onSelectStage: (stage: TdmEvaluationStage) => void;
+  onSimulate?: () => void;
+  onSaveToProntuario?: () => void;
+  onPrintReport?: () => void;
+  isSaving?: boolean;
 }
 
 export default function StageOverviewView({
   assessment,
-  onSelectStage
+  onSelectStage,
+  onSimulate,
+  onSaveToProntuario,
+  onPrintReport,
+  isSaving = false
 }: StageOverviewViewProps) {
   const synth = evaluateTdmClinicalSynthesis(assessment);
   const latestPhq9 = synth.latestPhq9;
@@ -33,6 +44,46 @@ export default function StageOverviewView({
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
+      {/* Barra de Ações Rápidas da Tela Principal */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-bg-card border border-border-subtle p-4">
+        <div>
+          <h2 className="text-sm font-black uppercase tracking-wider text-text-main">
+            Painel Clínico Integrativo — Depressão Maior (TDM)
+          </h2>
+          <p className="text-[11px] text-text-dim">
+            Todas as alterações são salvas automaticamente no dispositivo e sincronizadas no prontuário.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onSimulate && (
+            <button
+              onClick={onSimulate}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-black uppercase tracking-wider cursor-pointer transition-all"
+              title="Preencher todos os 9 módulos com um caso clínico simulado"
+            >
+              <Zap size={14} /> Simular
+            </button>
+          )}
+          {onSaveToProntuario && (
+            <button
+              onClick={onSaveToProntuario}
+              disabled={isSaving}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-all disabled:opacity-50"
+            >
+              <Save size={14} /> {isSaving ? 'Salvando...' : 'Salvar'}
+            </button>
+          )}
+          {onPrintReport && (
+            <button
+              onClick={onPrintReport}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-text-main text-xs font-bold uppercase tracking-wider cursor-pointer transition-all"
+            >
+              <Printer size={14} /> Imprimir
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Banner Princípio Clínico */}
       <div className="rounded-2xl bg-indigo-500/10 border border-indigo-500/25 p-4 flex items-start gap-3">
         <Info size={18} className="text-indigo-400 shrink-0 mt-0.5" />

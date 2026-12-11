@@ -128,3 +128,82 @@ export function exportSafetyPlanToHtml(assessment: TdmEcosystemAssessment): void
     win.document.close();
   }
 }
+
+export function exportTdmEcosystemFullReport(
+  assessment: TdmEcosystemAssessment,
+  settings?: { professionalLogo?: string; professionalSignature?: string }
+): void {
+  const activeType = assessment.laudoData?.activeDocType || 'laudo';
+  const existingText =
+    activeType === 'laudo'
+      ? assessment.laudoData?.laudoText
+      : activeType === 'devolutiva'
+      ? assessment.laudoData?.devolutivaText
+      : activeType === 'encaminhamento'
+      ? assessment.laudoData?.encaminhamentoText
+      : assessment.laudoData?.prontuarioText;
+
+  if (existingText && existingText.trim().length > 40) {
+    exportTdmDocumentToHtml(assessment, activeType, existingText, settings);
+    return;
+  }
+
+  const p = assessment.patientInfo;
+  const phqApps = assessment.phq9Data?.applications || [];
+  const latestPhq = phqApps.length ? phqApps[phqApps.length - 1] : null;
+  const latestBdi = assessment.psychometricsData?.bdi2Applications?.slice(-1)[0];
+  const latestEbadep = assessment.psychometricsData?.ebadepApplications?.slice(-1)[0];
+  const latestGad = assessment.psychometricsData?.gad7Applications?.slice(-1)[0];
+  const whodas = assessment.functioningData?.whodas;
+  const criteriaPresent = Object.values(assessment.interviewData?.criteriaA || []).filter(
+    c => c.status === 'presente'
+  ).length;
+  const bipolarStatus = assessment.diferenciaisData?.bipolarityGate?.status || 'nao_investigado';
+  const pendingAlerts = (assessment.safetyData?.alerts || []).filter(
+    a => a.status !== 'revisado_resolvido'
+  ).length;
+
+  const fallbackSummary = [
+    `RELATÓRIO CLÍNICO INTEGRATIVO — ECOSSISTEMA DEPRESSÃO MAIOR (TDM)`,
+    `Paciente: ${p.name || 'Não informado'} (${p.age || 'Idade não informada'})`,
+    `Profissional: ${p.psychologistName || 'Psicólogo(a)'} — CRP: ${p.crp || 'Não informado'}`,
+    ``,
+    `1. ACOLHIMENTO E ANAMNESE`,
+    `Queixa principal: ${assessment.anamneseData?.queixaPrincipal || 'Não preenchida.'}`,
+    `Início e mudança vs. baseline: ${assessment.anamneseData?.inicioEMudancaBaseline || 'Não preenchido.'}`,
+    `Modalidade: ${assessment.anamneseData?.atendimentoRemoto?.modalidade || 'Não definida'}`,
+    ``,
+    `2. TRIAGEM E EVOLUÇÃO (PHQ-9)`,
+    latestPhq
+      ? `Último PHQ-9 (${latestPhq.date}): ${latestPhq.totalScore}/27 — Intensidade de sintomas: ${latestPhq.intensityBand} (PHQ-2: ${latestPhq.phq2Score}/6; Item 9: ${latestPhq.item9Positive ? 'Positivo — revisão humana acionada' : 'Negativo'}). Total de aplicações: ${phqApps.length}.`
+      : 'PHQ-9 ainda não aplicado.',
+    ``,
+    `3. ENTREVISTA DIAGNÓSTICA ESTRUTURADA (DSM-5-TR)`,
+    `Critérios A presentes: ${criteriaPresent}/9.`,
+    `Síntese da entrevista: ${assessment.interviewData?.sinteseEntrevista || 'Não preenchida.'}`,
+    ``,
+    `4. SEGURANÇA CLÍNICA (C-SSRS)`,
+    `C-SSRS registrada: ${assessment.safetyData?.cssrs?.evaluatedAt ? 'Sim' : 'Pendente'}.`,
+    `Alertas pendentes de revisão humana: ${pendingAlerts}.`,
+    `Formulação de segurança: ${assessment.safetyData?.formulacaoClinica?.ideacaoAtualEIntencao || 'Não registrada.'}`,
+    ``,
+    `5. DIFERENCIAIS E PORTÃO DE BIPOLARIDADE`,
+    `Status da investigação de bipolaridade: ${bipolarStatus}.`,
+    `Conclusão diferencial: ${assessment.diferenciaisData?.conclusaoDiferencial || 'Não preenchida.'}`,
+    ``,
+    `6. FUNCIONAMENTO E WHODAS 2.0`,
+    whodas
+      ? `WHODAS 2.0 Funcionalidade Geral: ${whodas.globalScore0to100}/100 (soma simples: ${whodas.totalSimpleScore}).`
+      : 'WHODAS 2.0 não preenchido.',
+    ``,
+    `7. PSICOMETRIA COMPLEMENTAR`,
+    `- BDI-II: ${latestBdi ? `${latestBdi.totalScore}/63 (${latestBdi.intensityBand}) em ${latestBdi.date}` : 'Não aplicado'}`,
+    `- EBADEP-A: ${latestEbadep ? `Bruto ${latestEbadep.rawScore}/135 (${latestEbadep.referenceBand}) em ${latestEbadep.date}` : 'Não aplicada'}`,
+    `- GAD-7: ${latestGad ? `${latestGad.totalScore}/21 (${latestGad.intensityBand}) em ${latestGad.date}` : 'Não aplicado'}`,
+    ``,
+    `8. CONCLUSÃO CLÍNICA HUMANA`,
+    assessment.laudoData?.conclusaoClinicaHumana || 'Em elaboração pelo profissional responsável.'
+  ].join('\n');
+
+  exportTdmDocumentToHtml(assessment, 'laudo', fallbackSummary, settings);
+}

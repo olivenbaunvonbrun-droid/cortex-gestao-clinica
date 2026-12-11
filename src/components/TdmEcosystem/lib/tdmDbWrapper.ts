@@ -77,7 +77,7 @@ class TdmEcosystemDbWrapper {
     return localAssessment || dexieAssessment || null;
   }
 
-  async saveDraftLocally(assessment: TdmEcosystemAssessment, userId?: string): Promise<void> {
+  saveLocalCacheSync(assessment: TdmEcosystemAssessment): void {
     if (!assessment.patientId) return;
     try {
       localStorage.setItem(this.getStorageKey(assessment.patientId), JSON.stringify(assessment));
@@ -88,10 +88,15 @@ class TdmEcosystemDbWrapper {
           })
         );
       }
-      await this.persistToDexieSilently(assessment, userId);
     } catch (e) {
-      console.error('Erro ao salvar rascunho TDM:', e);
+      console.error('Erro ao salvar cache local TDM:', e);
     }
+  }
+
+  async saveDraftLocally(assessment: TdmEcosystemAssessment, userId?: string): Promise<void> {
+    if (!assessment.patientId) return;
+    this.saveLocalCacheSync(assessment);
+    await this.persistToDexieSilently(assessment, userId);
   }
 
   private async persistToDexieSilently(assessment: TdmEcosystemAssessment, userId?: string): Promise<void> {
