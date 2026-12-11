@@ -29,6 +29,8 @@ import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
 import { tdahEcosystemDbWrapper } from '../TdahEcosystem/lib/ecosystemDbWrapper';
 import { TdahEcosystemAssessment, EvaluationStage } from '../TdahEcosystem/types';
+import { tdmEcosystemDbWrapper } from '../TdmEcosystem/lib/tdmDbWrapper';
+import { TdmEcosystemAssessment, TdmEvaluationStage } from '../TdmEcosystem/types';
 
 interface ToolItem {
   id: string;
@@ -53,6 +55,14 @@ const DEFAULT_TOOLS: ToolItem[] = [
     title: 'Ecossistema TDAH Adulto',
     description: 'Diretório e protocolo clínico completo de avaliação diagnóstica de TDAH em adultos: Triagem (ASRS-18), Anamnese Retrospectiva (<12 anos), ETDAH-AD (69 itens), Prejuízos Funcionais (EPF-TDAH), Disfunções Executivas (BDEFS), Heterorrelato, Matriz Diferencial e Laudo Integrativo CFP.',
     icon: Brain,
+    status: 'active',
+    category: 'Áreas Especializadas de Avaliação',
+  },
+  {
+    id: 'tdm-ecosystem',
+    title: 'Ecossistema Depressão Maior (TDM)',
+    description: 'Plataforma clínica completa para avaliação, segurança e acompanhamento longitudinal do Transtorno Depressivo Maior em adultos: Acolhimento/Remoto, PHQ-9/PHQ-2, Entrevista DSM-5-TR, C-SSRS + Plano de Segurança, Portão de Bipolaridade, WHODAS 2.0 (36 itens), BDI-II, EBADEP-A, GAD-7, Evolução Longitudinal e Documentação CFP.',
+    icon: Heart,
     status: 'active',
     category: 'Áreas Especializadas de Avaliação',
   },
@@ -273,6 +283,7 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>(activePatientId ? String(activePatientId) : '');
   const [tdahAssessment, setTdahAssessment] = useState<TdahEcosystemAssessment | null>(null);
+  const [tdmAssessment, setTdmAssessment] = useState<TdmEcosystemAssessment | null>(null);
 
   useEffect(() => {
     db.pacientes.toArray().then(all => {
@@ -290,17 +301,29 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
   useEffect(() => {
     if (!selectedPatientId) {
       setTdahAssessment(null);
+      setTdmAssessment(null);
       return undefined;
     }
     tdahEcosystemDbWrapper.getAssessment(selectedPatientId).then(setTdahAssessment).catch(() => {});
+    tdmEcosystemDbWrapper.getAssessment(selectedPatientId).then(setTdmAssessment).catch(() => {});
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<{ patientId: string; assessment: TdahEcosystemAssessment }>;
       if (customEvent.detail && String(customEvent.detail.patientId) === String(selectedPatientId)) {
         setTdahAssessment(customEvent.detail.assessment);
       }
     };
+    const handleTdmUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent<{ patientId: string; assessment: TdmEcosystemAssessment }>;
+      if (customEvent.detail && String(customEvent.detail.patientId) === String(selectedPatientId)) {
+        setTdmAssessment(customEvent.detail.assessment);
+      }
+    };
     window.addEventListener('cortex-tdah-ecosystem-updated', handleUpdate);
-    return () => window.removeEventListener('cortex-tdah-ecosystem-updated', handleUpdate);
+    window.addEventListener('cortex-tdm-ecosystem-updated', handleTdmUpdate);
+    return () => {
+      window.removeEventListener('cortex-tdah-ecosystem-updated', handleUpdate);
+      window.removeEventListener('cortex-tdm-ecosystem-updated', handleTdmUpdate);
+    };
   }, [selectedPatientId]);
 
   // Load from localStorage or defaults
@@ -314,7 +337,7 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
           .filter((t): t is ToolItem => !!t);
         
         // Priority tools that should be highlighted at the front if missing from previous saved order
-        const priorityTools = ['tdah-ecosystem', 'etdah-ad', 'epf-tdah', 'bdefs-barkley'];
+        const priorityTools = ['tdm-ecosystem', 'tdah-ecosystem', 'etdah-ad', 'epf-tdah', 'bdefs-barkley'];
         const missing = DEFAULT_TOOLS.filter(t => !parsedIds.includes(t.id));
         const priorityMissing = missing.filter(t => priorityTools.includes(t.id));
         const otherMissing = missing.filter(t => !priorityTools.includes(t.id));
@@ -440,9 +463,64 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
           <Brain size={14} />
           Áreas Especializadas de Transtornos
           <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-widest bg-amber-400 text-slate-950">
-            NOVO: TDAH
+            TDAH + TDM
           </span>
         </button>
+      </div>
+
+      {/* HERO BANNER: Ecossistema de Avaliação de Depressão Maior (TDM) */}
+      <div className="relative overflow-hidden rounded-[2.5rem] bg-gradient-to-r from-indigo-500/20 via-bg-card to-rose-500/10 border border-indigo-500/35 p-6 sm:p-8 shadow-xl">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-3xl">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-indigo-500 text-white shadow-sm">
+                Novo Ecossistema
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                <Heart size={13} /> Depressão Maior (TDM) • DSM-5-TR / NICE NG222 &amp; NG225 / CFP
+              </span>
+            </div>
+
+            <h3 className="text-xl sm:text-2xl font-display font-black text-text-main tracking-tight uppercase">
+              Ecossistema Clínico: Depressão Maior (TDM) em Adultos
+            </h3>
+
+            <p className="text-xs text-text-dim leading-relaxed">
+              Plataforma completa de avaliação, segurança e evolução longitudinal:
+              <strong> 1. Acolhimento &amp; Remoto</strong> •
+              <strong> 2. PHQ-9 / PHQ-2</strong> •
+              <strong> 3. Entrevista DSM-5-TR</strong> •
+              <strong> 4. Segurança &amp; C-SSRS</strong> •
+              <strong> 5. Diferenciais &amp; Bipolaridade</strong> •
+              <strong> 6. WHODAS 2.0 (36 itens)</strong> •
+              <strong> 7. BDI-II / EBADEP-A / GAD-7</strong> •
+              <strong> 8. Evolução Longitudinal</strong> •
+              <strong> 9. Documentação CFP</strong>.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] font-mono text-text-dim">
+              <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">9 Módulos Clínicos</span>
+              <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/25 text-rose-300">C-SSRS + Plano de Segurança</span>
+              <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">Curva Longitudinal PHQ-9</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full lg:w-auto">
+            <button
+              onClick={() => onOpenTool('tdm-ecosystem', selectedPatientId || undefined)}
+              className="flex items-center justify-center gap-2 px-6 py-3.5 bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black uppercase tracking-wider rounded-2xl transition-all shadow-lg shadow-indigo-500/20 active:scale-95 cursor-pointer"
+            >
+              <ExternalLink size={14} /> Abrir Ecossistema TDM
+            </button>
+            <button
+              onClick={() => setLibraryTab(libraryTab === 'disorders' ? 'all' : 'disorders')}
+              className="flex items-center justify-center gap-2 px-4 py-3.5 bg-white/5 hover:bg-white/10 text-text-main text-xs font-bold uppercase tracking-wider rounded-2xl border border-white/10 transition-all cursor-pointer"
+            >
+              {libraryTab === 'disorders' ? 'Ver Ferramentas Gerais' : 'Explorar Áreas Especializadas'}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* HERO BANNER: Ecossistema de Avaliação de TDAH em Adultos (Sempre visível ou no topo) */}
@@ -696,6 +774,140 @@ export default function ToolsLibrary({ onOpenTool, openWindows, pinnedTools = []
                 </div>
               );
             })}
+          </div>
+
+          {/* DIRETÓRIO DEPRESSÃO MAIOR (TDM) */}
+          <div className="pt-6 border-t border-border-subtle space-y-4">
+            <div>
+              <h3 className="text-sm font-black uppercase tracking-widest text-text-main flex items-center gap-2 mb-1">
+                <span className="w-2 h-2 bg-indigo-400 rounded-full" />
+                Diretório de Avaliação de Depressão Maior (TDM) em Adultos: Ferramentas da Bateria
+              </h3>
+              <p className="text-xs text-text-dim">
+                Acesse os módulos integrados do Ecossistema TDM — com segurança clínica C-SSRS, portão de bipolaridade e evolução longitudinal:
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  stageKey: 'anamnese' as TdmEvaluationStage,
+                  step: 'Módulo 1',
+                  title: 'Acolhimento & Remoto',
+                  type: 'Anamnese TDM / CFP',
+                  desc: 'Queixa, mudança do baseline, episódios prévios, medicações e protocolo de contingência remota.',
+                  badge: 'Abertura'
+                },
+                {
+                  stageKey: 'phq9' as TdmEvaluationStage,
+                  step: 'Módulo 2',
+                  title: 'PHQ-9 / PHQ-2',
+                  type: 'Medida Principal',
+                  desc: 'Versão oficial Brasil (Pfizer) com item funcional, alerta no item 9 e histórico longitudinal.',
+                  badge: 'Rastreio & Evolução'
+                },
+                {
+                  stageKey: 'entrevista' as TdmEvaluationStage,
+                  step: 'Módulo 3',
+                  title: 'Entrevista DSM-5-TR',
+                  type: 'Núcleo Obrigatório',
+                  desc: '9 critérios A × 5 campos clínicos, critérios B–E, especificadores e Exame do Estado Mental.',
+                  badge: 'Roteiro Clínico'
+                },
+                {
+                  stageKey: 'seguranca' as TdmEvaluationStage,
+                  step: 'Módulo 4',
+                  title: 'Segurança & C-SSRS',
+                  type: 'Proteção Clínica',
+                  desc: 'Columbia C-SSRS PT-BR completa, fila de alertas humanos e Plano de Segurança imprimível.',
+                  badge: 'NICE NG225'
+                },
+                {
+                  stageKey: 'diferenciais' as TdmEvaluationStage,
+                  step: 'Módulo 5',
+                  title: 'Diferenciais & Bipolaridade',
+                  type: 'Portão Longitudinal',
+                  desc: 'Investigação obrigatória de mania/hipomania, distimia, luto, substâncias e condições médicas.',
+                  badge: 'NICE CG185'
+                },
+                {
+                  stageKey: 'funcionamento' as TdmEvaluationStage,
+                  step: 'Módulo 6',
+                  title: 'WHODAS 2.0 (36 itens)',
+                  type: 'Funcionalidade OMS',
+                  desc: 'Entrevista funcional, 6 domínios WHODAS 2.0 (0–100), indicadores H1–H3 e metas funcionais.',
+                  badge: 'OMS / Castro'
+                },
+                {
+                  stageKey: 'psicometria' as TdmEvaluationStage,
+                  step: 'Módulo 7',
+                  title: 'BDI-II / EBADEP-A / GAD-7',
+                  type: 'Psicometria Complementar',
+                  desc: 'BDI-II (21 itens), EBADEP-A (45 itens) e GAD-7 com gatilhos cruzados de segurança.',
+                  badge: 'Complementares'
+                },
+                {
+                  stageKey: 'laudo' as TdmEvaluationStage,
+                  step: 'Módulo 8–9',
+                  title: 'Evolução & Laudo CFP',
+                  type: 'Longitudinal & Documentos',
+                  desc: 'Curva PHQ-9, revisões periódicas, diário breve e rascunhos CFP (Laudo, Devolutiva, Encaminhamento).',
+                  badge: 'CFP 06/2019'
+                }
+              ].map(item => {
+                const isCompleted = Boolean(tdmAssessment?.stageStatuses?.[item.stageKey] === 'completed');
+                return (
+                  <div
+                    key={item.stageKey}
+                    onClick={() => onOpenTool('tdm-ecosystem', selectedPatientId || undefined)}
+                    className={cn(
+                      "border rounded-2xl p-5 flex flex-col justify-between transition-all hover:scale-[1.02] cursor-pointer group shadow-sm",
+                      isCompleted
+                        ? "bg-emerald-500/[0.06] border-emerald-500/40 hover:border-emerald-400"
+                        : "bg-bg-card border-border-subtle hover:border-indigo-400/50"
+                    )}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className={cn(
+                          "text-[9px] font-mono font-bold px-2 py-0.5 rounded border",
+                          isCompleted
+                            ? "text-emerald-400 bg-emerald-500/15 border-emerald-500/30"
+                            : "text-indigo-400 bg-indigo-500/10 border-indigo-500/20"
+                        )}>
+                          {item.step}
+                        </span>
+                        {isCompleted ? (
+                          <span className="flex items-center gap-1 text-[8px] font-black uppercase text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 size={10} /> Concluído
+                          </span>
+                        ) : (
+                          <span className="text-[8px] font-black uppercase text-text-dim bg-white/5 px-2 py-0.5 rounded">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className={cn(
+                        "text-xs font-black uppercase tracking-wider transition-colors",
+                        isCompleted ? "text-emerald-300" : "text-text-main group-hover:text-indigo-400"
+                      )}>
+                        {item.title}
+                      </h4>
+                      <span className="text-[9px] font-bold text-text-dim block mb-2">{item.type}</span>
+                      <p className="text-[11px] text-text-dim leading-relaxed">{item.desc}</p>
+                    </div>
+                    <div className="pt-3 border-t border-border-subtle mt-4 flex items-center justify-between">
+                      <span className={cn(
+                        "text-[9px] font-black uppercase flex items-center gap-1 group-hover:translate-x-1 transition-transform",
+                        isCompleted ? "text-emerald-400" : "text-indigo-400"
+                      )}>
+                        {isCompleted ? 'Ver / Revisar Módulo' : 'Abrir no Ecossistema TDM'} <ChevronRight size={11} />
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Próximos Transtornos do Ecossistema */}

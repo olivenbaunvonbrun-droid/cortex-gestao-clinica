@@ -1025,3 +1025,97 @@ export function TdahEcosystemResultViewer({ assessment }: { assessment?: any }) 
   );
 }
 
+// ==========================================
+// 7. TDM ECOSYSTEM RESULT VIEWER
+// ==========================================
+export function TdmEcosystemResultViewer({ assessment }: { assessment?: any }) {
+  if (!assessment) {
+    return (
+      <div className="p-8 text-center bg-bg-card border border-border-subtle rounded-3xl">
+        <p className="text-xs font-black uppercase text-text-dim tracking-widest">
+          Nenhum dado do Ecossistema de Depressão Maior (TDM) disponível.
+        </p>
+      </div>
+    );
+  }
+
+  const phq9Apps = assessment.phq9Data?.applications || [];
+  const latestPhq9 = phq9Apps.length ? phq9Apps[phq9Apps.length - 1] : null;
+  const latestBdi2 = assessment.psychometricsData?.bdi2Applications?.slice(-1)[0];
+  const latestEbadep = assessment.psychometricsData?.ebadepApplications?.slice(-1)[0];
+  const latestGad7 = assessment.psychometricsData?.gad7Applications?.slice(-1)[0];
+  const whodas = assessment.functioningData?.whodas;
+  const pendingAlerts = (assessment.safetyData?.alerts || []).filter(
+    (a: any) => a.status !== 'revisado_resolvido'
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="p-5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300 font-black text-xs">
+            TDM
+          </div>
+          <div>
+            <span className="text-[9px] font-black uppercase tracking-widest text-indigo-300">
+              Avaliação Clínica & Acompanhamento
+            </span>
+            <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
+              Ecossistema Depressão Maior (TDM)
+            </h3>
+          </div>
+        </div>
+        <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+          {assessment.updatedAt ? new Date(assessment.updatedAt).toLocaleDateString('pt-BR') : 'Data não informada'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-2xl bg-bg-card border border-border-subtle">
+          <div className="text-[10px] font-black uppercase text-indigo-400">PHQ-9 (Último)</div>
+          <div className="text-lg font-black text-text-main mt-1">
+            {latestPhq9 ? `${latestPhq9.totalScore}/27` : 'Pendente'}
+          </div>
+          <div className="text-[11px] text-text-dim">{latestPhq9 ? latestPhq9.intensityBand : '—'}</div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-bg-card border border-border-subtle">
+          <div className="text-[10px] font-black uppercase text-sky-400">WHODAS 2.0</div>
+          <div className="text-lg font-black text-text-main mt-1">
+            {whodas ? `${whodas.globalScore0to100}/100` : 'Opcional'}
+          </div>
+          <div className="text-[11px] text-text-dim">Funcionalidade geral</div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-bg-card border border-border-subtle">
+          <div className="text-[10px] font-black uppercase text-violet-400">Psicometria Compl.</div>
+          <div className="text-xs font-bold text-text-main mt-1 space-y-0.5">
+            <div>BDI-II: {latestBdi2 ? `${latestBdi2.totalScore}/63` : '—'}</div>
+            <div>EBADEP-A: {latestEbadep ? `${latestEbadep.rawScore}/135` : '—'}</div>
+            <div>GAD-7: {latestGad7 ? `${latestGad7.totalScore}/21` : '—'}</div>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-bg-card border border-border-subtle">
+          <div className="text-[10px] font-black uppercase text-rose-400">Segurança Clínica</div>
+          <div className="text-lg font-black text-text-main mt-1">
+            {pendingAlerts.length} alerta(s)
+          </div>
+          <div className="text-[11px] text-text-dim">
+            C-SSRS: {assessment.safetyData?.cssrs?.evaluatedAt ? 'Registrada' : 'Pendente'}
+          </div>
+        </div>
+      </div>
+
+      {assessment.laudoData?.conclusaoClinicaHumana && (
+        <div className="p-4 rounded-2xl bg-bg-card border border-border-subtle space-y-1.5">
+          <h4 className="text-xs font-black uppercase text-indigo-400">Conclusão Clínica Humana</h4>
+          <p className="text-xs text-text-main/90 whitespace-pre-wrap">
+            {assessment.laudoData.conclusaoClinicaHumana}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+

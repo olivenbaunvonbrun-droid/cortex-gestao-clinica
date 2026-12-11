@@ -798,6 +798,86 @@ DIRETRIZES TÉCNICAS MANDATÓRIAS:
   return response.text || "Erro ao gerar síntese do Ecossistema de Avaliação TDAH.";
 }
 
+export async function analyzeTdmEcosystemAssessment(
+  patient: { name: string; age: string; education?: string; profession?: string },
+  docType: 'laudo' | 'devolutiva' | 'encaminhamento' | 'prontuario',
+  summary: {
+    anamnese: string;
+    phq9History: string;
+    interviewDsm5: string;
+    safetyAndCssrs: string;
+    diferenciaisEBipolaridade: string;
+    funcionamentoEWhodas: string;
+    psicometriaComplementar: string;
+    acompanhamentoLongitudinal: string;
+    lacunasNaoInvestigadas: string;
+  }
+) {
+  const apiKey = await getApiKey();
+  const ai = new GoogleGenAI({ apiKey });
+
+  const docInstructions: Record<typeof docType, string> = {
+    laudo: 'Elabore um rascunho revisável de LAUDO PSICOLÓGICO CLÍNICO conforme a Resolução CFP nº 06/2019 (Identificação, Descrição da Demanda, Procedimentos, Análise Integrada citando a origem de cada dado, Conclusão Fundamentada com hipóteses/incertezas e Encaminhamentos).',
+    devolutiva: 'Elabore um rascunho de DEVOLUTIVA CLÍNICA em linguagem clara, empática e rigorosa para discussão com o paciente, explicando achados, trajetória, plano de cuidado, segurança e metas funcionais.',
+    encaminhamento: 'Elabore um rascunho de ENCAMINHAMENTO MULTIPROFISSIONAL (ex.: Psiquiatria / Medicina de Família) objetivo, contendo síntese sintomatológica, histórico de tratamentos, triagem de bipolaridade, situação de segurança e objetivo do encaminhamento.',
+    prontuario: 'Elabore uma SÍNTESE INTEGRATIVA DE PRONTUÁRIO estruturada com foco em evolução clínica, evidências a favor/contra hipóteses, lacunas pendentes de investigação e plano terapêutico.'
+  };
+
+  const prompt = `
+Tarefa: ${docInstructions[docType]}
+
+${CLINICAL_FRAMEWORK_PROMPT}
+
+DIRETRIZES ÉTICAS E CLÍNICAS OBRIGATÓRIAS:
+- Escalas (PHQ-9, BDI-II, EBADEP-A, GAD-7, WHODAS 2.0) quantificam intensidade/funcionamento; NUNCA afirme "diagnóstico confirmado pelo PHQ-9" ou equivalente. O diagnóstico é estritamente clínico e humano.
+- NUNCA transforme informação "não investigada" em "ausente". Se a investigação de bipolaridade ou algum critério estiver pendente, sinalize explicitamente como lacuna clínica.
+- NUNCA atribua rótulos automáticos de "baixo/médio/alto risco de suicídio" nem estime "probabilidade de suicídio" (diretriz NICE NG225). Descreva a formulação clínica e as medidas de proteção documentadas.
+- Cite explicitamente a fonte de cada informação (ex.: "segundo autorrelato no PHQ-9 de [data]", "conforme entrevista clínica", "segundo C-SSRS").
+- Este texto é um rascunho assistido para revisão, edição e assinatura exclusiva do(a) psicólogo(a) responsável.
+
+DADOS DO PACIENTE:
+- Nome: ${patient.name}
+- Idade: ${patient.age}
+- Escolaridade: ${patient.education || 'Não informada'}
+- Profissão: ${patient.profession || 'Não informada'}
+
+EVIDÊNCIAS DO ECOSSISTEMA TDM:
+1. Acolhimento e Anamnese:
+${summary.anamnese}
+
+2. PHQ-9 (Triagem e Evolução):
+${summary.phq9History}
+
+3. Entrevista Diagnóstica Estruturada (Critérios DSM-5-TR / Exame do Estado Mental):
+${summary.interviewDsm5}
+
+4. Segurança Clínica e C-SSRS:
+${summary.safetyAndCssrs}
+
+5. Diferenciais e Investigação Longitudinal de Bipolaridade:
+${summary.diferenciaisEBipolaridade}
+
+6. Funcionamento e WHODAS 2.0:
+${summary.funcionamentoEWhodas}
+
+7. Psicometria Complementar (BDI-II, EBADEP-A, GAD-7):
+${summary.psicometriaComplementar}
+
+8. Acompanhamento Longitudinal:
+${summary.acompanhamentoLongitudinal}
+
+9. Lacunas ainda não investigadas / pendências:
+${summary.lacunasNaoInvestigadas}
+`;
+
+  const response = await ai.models.generateContent({
+    model: DEFAULT_CLINICAL_MODEL,
+    contents: prompt,
+  });
+
+  return response.text || 'Erro ao gerar síntese clínica do Ecossistema TDM.';
+}
+
 
 export async function analyzeLinhaVidaAssessment(
   patient: { name: string; age: string },

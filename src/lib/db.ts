@@ -97,6 +97,7 @@ export type MedicalRecordEntryType =
   | 'thp'
   | 'tdah'
   | 'tdah-ecosystem'
+  | 'tdm-ecosystem'
   | 'incompativel';
 
 export interface MedicalRecordEntry {

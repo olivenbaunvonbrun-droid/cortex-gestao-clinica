@@ -17,7 +17,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { renderMarkdown } from '../BibliotecaAvaliacao/utils/markdown';
 import { SCHEMA_DETAILS, YSQ_QUESTIONS } from '../YsqSmartAi/types';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
-import { IhsResultViewer, YsqResultViewer, RidResultViewer, ThpResultViewer, TdahResultViewer, TdahEcosystemResultViewer } from './ResultViewers';
+import { IhsResultViewer, YsqResultViewer, RidResultViewer, ThpResultViewer, TdahResultViewer, TdahEcosystemResultViewer, TdmEcosystemResultViewer } from './ResultViewers';
 
 interface RecordsProps {
   preSelectedPatientId?: string | null;
@@ -264,13 +264,14 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                    event.type === 'appointment' ? <CalendarIcon size={12} /> :
                    event.type === 'tdah' ? <Zap size={12} className="text-amber-400" /> :
                    event.type === 'tdah-ecosystem' ? <Brain size={12} className="text-amber-300 animate-pulse" /> :
+                   event.type === 'tdm-ecosystem' ? <Activity size={12} className="text-indigo-400" /> :
                    event.type === 'incompativel' ? <AlertTriangle size={12} className="text-rose-400" /> :
                    <File size={12} />}
                 </div>
 
                 <div 
                   onClick={() => {
-                    if (['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type)) {
+                    if (['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type)) {
                       setSelectedEvent(event);
                       setEditEventContent(event.content || '');
                       setIsEditingEvent(false);
@@ -295,6 +296,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                           event.type === 'thp' ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" :
                           event.type === 'tdah' ? "bg-amber-500/10 text-amber-400 border-amber-500/20" :
                           event.type === 'tdah-ecosystem' ? "bg-amber-500/20 text-amber-300 border-amber-500/40 font-black" :
+                          event.type === 'tdm-ecosystem' ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-black" :
                           event.type === 'psicometrik' ? "bg-[#00A3FF]/10 text-[#00A3FF] border-[#00A3FF]/20" :
                           event.type === 'incompativel' ? "bg-rose-500/10 text-rose-400 border-rose-500/20" :
                           "bg-blue-500/10 text-blue-500 border-blue-500/30",
@@ -308,6 +310,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                            event.type === 'thp' ? 'THP' :
                            event.type === 'tdah' ? 'TDAH ASRS' :
                            event.type === 'tdah-ecosystem' ? 'Ecossistema TDAH' :
+                           event.type === 'tdm-ecosystem' ? 'Ecossistema TDM' :
                            event.type === 'psicometrik' ? 'PsicoMetrik' :
                            event.type === 'dfc' ? 'DFC' :
                            event.type === 'pci' ? 'PCI' :
@@ -335,7 +338,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type) && (
+                      {['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type) && (
                         <div className="flex items-center gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity">
                           <button 
                             onClick={(e) => {
@@ -420,7 +423,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                     </div>
                   )}
 
-                  {['evolution', 'incompativel', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'tdah', 'tdah-ecosystem', 'rid', 'ysq', 'ihs', 'thp', 'psicometrik'].includes(event.type) ? (
+                  {['evolution', 'incompativel', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'rid', 'ysq', 'ihs', 'thp', 'psicometrik'].includes(event.type) ? (
                     <div className="text-[12px] text-text-main/80 line-clamp-2 record-entry-summary prose prose-invert prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: event.content }} />
                   ) : (
                     <p className="text-[11px] text-text-dim leading-relaxed truncate">{event.content}</p>
@@ -1605,6 +1608,14 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                                 Ecossistema TDAH
                               </button>
                               <button
+                                onClick={() => openTool('tdm-ecosystem', selectedPatient?.id)}
+                                className="flex items-center gap-2 py-1.5 px-3.5 bg-gradient-to-r from-indigo-500/20 to-indigo-500/10 border border-indigo-500/35 hover:bg-indigo-500 hover:text-white text-[9px] font-black uppercase tracking-widest text-indigo-300 rounded-xl transition-all cursor-pointer shadow-sm shrink-0"
+                                title="Abrir Ecossistema de Avaliação e Acompanhamento de Depressão Maior (TDM)"
+                              >
+                                <Activity size={11} className="text-indigo-400" />
+                                Ecossistema TDM
+                              </button>
+                              <button
                                 onClick={() => openTool('tdah-asrs18', selectedPatient?.id)}
                                 className="flex items-center gap-2 py-1.5 px-3.5 bg-amber-500/10 border border-amber-500/25 hover:bg-amber-500 hover:text-slate-950 text-[9px] font-black uppercase tracking-widest text-amber-400 rounded-xl transition-all cursor-pointer shadow-sm shrink-0"
                                 title="Abrir Escala TDAH (ASRS-18) na tela"
@@ -2320,6 +2331,9 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
 
                     {selectedEvent.type === 'tdah-ecosystem' && (
                       <TdahEcosystemResultViewer assessment={selectedEvent.rawEntry?.metadata?.ecosystemData} />
+                    )}
+                    {selectedEvent.type === 'tdm-ecosystem' && (
+                      <TdmEcosystemResultViewer assessment={selectedEvent.rawEntry?.metadata?.ecosystemData} />
                     )}
                   </div>
                   <div className="w-full">

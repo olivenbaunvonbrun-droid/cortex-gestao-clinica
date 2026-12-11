@@ -34,6 +34,7 @@ const ClinicalSuggestionsApp = React.lazy(() => import('./components/BibliotecaA
 const TeleconsultationApp = React.lazy(() => import('./components/Teleconsultation/TeleconsultationApp'));
 const HpIndividualTool = React.lazy(() => import('./components/HpTrainingTools/HpIndividualTool'));
 const TdahEcosystemApp = React.lazy(() => import('./components/TdahEcosystem/TdahEcosystemApp'));
+const TdmEcosystemApp = React.lazy(() => import('./components/TdmEcosystem/TdmEcosystemApp'));
 
 function WindowLoadingFallback() {
   return (
@@ -215,6 +216,7 @@ export default function App() {
       'thp-training': 'Treinamento THP',
       'tdah-asrs18': 'TDAH ASRS-18',
       'tdah-ecosystem': 'Ecossistema TDAH Adulto',
+      'tdm-ecosystem': 'Ecossistema Depressão Maior (TDM)',
       'etdah-ad': 'ETDAH-AD (Benczik)',
       'epf-tdah': 'EPF-TDAH (Prejuízos)',
       'bdefs-barkley': 'BDEFS (Barkley)',
@@ -711,6 +713,15 @@ export default function App() {
                       userId={currentUser?.id}
                       initialStage="overview"
                       openTool={handleOpenTool}
+                      onClose={() => handleCloseTool(win.id)}
+                    />
+                  )}
+                  {win.id === 'tdm-ecosystem' && (
+                    <TdmEcosystemApp 
+                      activePatientId={win.patientId || selectedPatientId || undefined} 
+                      lockPatient={false} 
+                      userId={currentUser?.id}
+                      initialStage="overview"
                       onClose={() => handleCloseTool(win.id)}
                     />
                   )}

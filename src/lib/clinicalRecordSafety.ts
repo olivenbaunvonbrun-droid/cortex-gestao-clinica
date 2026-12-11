@@ -44,7 +44,8 @@ export const VALID_ENTRY_TYPES = [
   'ihp_pr',
   'thp',
   'tdah',
-  'tdah-ecosystem'
+  'tdah-ecosystem',
+  'tdm-ecosystem'
 ] as const;
 
 export type KnownClinicalEntryType = typeof VALID_ENTRY_TYPES[number];
