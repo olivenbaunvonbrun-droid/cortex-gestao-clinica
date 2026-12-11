@@ -14,13 +14,15 @@ import {
   Info,
   Zap,
   Save,
-  Printer
+  Printer,
+  RotateCcw
 } from 'lucide-react';
 
 interface StageOverviewViewProps {
   assessment: TdmEcosystemAssessment;
   onSelectStage: (stage: TdmEvaluationStage) => void;
   onSimulate?: () => void;
+  onClearSimulation?: () => void;
   onSaveToProntuario?: () => void;
   onPrintReport?: () => void;
   isSaving?: boolean;
@@ -30,6 +32,7 @@ export default function StageOverviewView({
   assessment,
   onSelectStage,
   onSimulate,
+  onClearSimulation,
   onSaveToProntuario,
   onPrintReport,
   isSaving = false
@@ -62,6 +65,15 @@ export default function StageOverviewView({
               title="Preencher todos os 9 módulos com um caso clínico simulado"
             >
               <Zap size={14} /> Simular
+            </button>
+          )}
+          {onClearSimulation && (
+            <button
+              onClick={onClearSimulation}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-xs font-black uppercase tracking-wider cursor-pointer transition-all"
+              title="Limpar simulação / zerar dados preenchidos deste paciente"
+            >
+              <RotateCcw size={14} /> Limpar Simulação
             </button>
           )}
           {onSaveToProntuario && (

@@ -28,7 +28,7 @@ import { TDM_DIFFERENTIAL_CONDITIONS } from './data/differentialData';
 import { WHODAS_ITEMS } from './data/whodasData';
 import { db } from '../../lib/db';
 import { toast } from 'react-hot-toast';
-import { HeartPulse, Save, Users, X, ShieldAlert, Zap, Printer, CheckCircle2 } from 'lucide-react';
+import { HeartPulse, Save, Users, X, ShieldAlert, Zap, Printer, CheckCircle2, RotateCcw } from 'lucide-react';
 
 import TdmStageStepper from './components/TdmStageStepper';
 import StageOverviewView from './components/StageOverviewView';
@@ -695,6 +695,36 @@ export default function TdmEcosystemApp({
     toast.success('Ecossistema TDM simulado em todos os 9 módulos e salvo automaticamente!');
   };
 
+  const handleClearSimulation = () => {
+    const confirmed = window.confirm(
+      'Deseja limpar todos os dados preenchidos/simulados do Ecossistema de Depressão Maior (TDM) para este paciente?'
+    );
+    if (!confirmed) return;
+
+    const cleared: TdmEcosystemAssessment = {
+      ...createEmptyAssessment(
+        assessment.patientId,
+        {
+          professionalName: assessment.patientInfo.psychologistName || settings.professionalName,
+          professionalCRP: assessment.patientInfo.crp || settings.professionalCRP
+        },
+        'overview'
+      ),
+      id: assessment.id || String(Date.now()),
+      patientInfo: assessment.patientInfo,
+      createdAt: assessment.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    setAssessment(cleared);
+    setCurrentStage('overview');
+    if (cleared.patientId) {
+      tdmEcosystemDbWrapper.saveLocalCacheSync(cleared);
+      flushPendingSave(cleared);
+    }
+    toast.success('Dados do Ecossistema TDM limpos com sucesso.');
+  };
+
   const stageStatuses = useMemo(() => computeTdmStageStatuses(assessment), [assessment]);
 
   const completionPercentage = useMemo(() => {
@@ -746,6 +776,15 @@ export default function TdmEcosystemApp({
           >
             <Zap size={12} />
             <span className="hidden md:inline">Simular</span>
+          </button>
+
+          <button
+            onClick={handleClearSimulation}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm"
+            title="Limpar simulação / zerar dados preenchidos deste paciente"
+          >
+            <RotateCcw size={12} />
+            <span className="hidden lg:inline">Limpar Simulação</span>
           </button>
 
           <div className="flex items-center gap-1.5 bg-white/[0.03] border border-border-subtle rounded-xl px-2.5 py-1.5">
@@ -833,6 +872,7 @@ export default function TdmEcosystemApp({
             assessment={assessment}
             onSelectStage={handleSelectStage}
             onSimulate={handleSimulateAll}
+            onClearSimulation={handleClearSimulation}
             onSaveToProntuario={handleSaveToProntuario}
             onPrintReport={handlePrintReport}
             isSaving={isSaving}

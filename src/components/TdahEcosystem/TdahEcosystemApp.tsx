@@ -29,7 +29,8 @@ import {
   ShieldCheck,
   CheckCircle2,
   X,
-  Zap
+  Zap,
+  RotateCcw
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { calculateTdahAssessment } from '../TdahAsrs18/lib/scoring';
@@ -624,6 +625,41 @@ export default function TdahEcosystemApp({
     toast.success('Ecossistema simulado com sucesso em todas as 8 etapas!');
   };
 
+  const handleClearSimulation = () => {
+    const confirmed = window.confirm(
+      'Deseja limpar todos os dados preenchidos/simulados do Ecossistema TDAH para este paciente?'
+    );
+    if (!confirmed) return;
+
+    const clearedAssessment: TdahEcosystemAssessment = {
+      id: assessment.id || String(Date.now()),
+      patientId: assessment.patientId,
+      patientInfo: assessment.patientInfo,
+      createdAt: assessment.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      currentStage: 'overview',
+      stageStatuses: {
+        overview: 'in_progress',
+        asrs18: 'pending',
+        anamnese: 'pending',
+        etdah: 'pending',
+        epf: 'pending',
+        bdefs: 'pending',
+        heterorrelato: 'pending',
+        diferenciais: 'pending',
+        laudo: 'pending'
+      }
+    };
+
+    setAssessment(clearedAssessment);
+    setCurrentStage('overview');
+    isInternalBroadcastRef.current = true;
+    tdahEcosystemDbWrapper.saveDraftLocally(clearedAssessment, userId).finally(() => {
+      isInternalBroadcastRef.current = false;
+    });
+    toast.success('Dados do Ecossistema TDAH limpos com sucesso.');
+  };
+
   const handlePrintLaudo = () => {
     exportTdahEcosystemToHtml(assessment, settings.professionalLogo, settings.professionalSignature);
   };
@@ -656,6 +692,15 @@ export default function TdahEcosystemApp({
           >
             <Zap size={12} />
             <span className="hidden md:inline">Simular Ecossistema</span>
+          </button>
+
+          <button
+            onClick={handleClearSimulation}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm"
+            title="Limpar simulação / zerar dados preenchidos deste paciente"
+          >
+            <RotateCcw size={12} />
+            <span className="hidden lg:inline">Limpar Simulação</span>
           </button>
 
           <div className="flex items-center gap-2 bg-bg-deep border border-border-subtle rounded-2xl px-3 py-1.5 focus-within:border-amber-400 transition-colors">
