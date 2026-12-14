@@ -1650,8 +1650,7 @@ function SuggestionTextArea({
   isGrouped?: boolean,
   groups?: Array<{ category: string, label: string, color: string, items: any[] }>
 }) {
-  const autoOpenBoard = /necessidade|esquema|crença|crenca|excesso|déficit|deficit|habilidade|diagnóstico|diagnostico|emoç|emoc|comportamento/i.test(label);
-  const [showBoard, setShowBoard] = useState(autoOpenBoard);
+  const [showBoard, setShowBoard] = useState(false);
   const pciActions = React.useContext(PciFieldContext);
 
   const isFilling = pciActions?.fillingLabel === label;
@@ -1727,17 +1726,17 @@ function SuggestionTextArea({
           )}
           <button 
             type="button"
-            onClick={() => setShowBoard(!showBoard)}
+            onClick={() => setShowBoard(true)}
             className={cn(
               "px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer",
               showBoard
                 ? "bg-primary text-bg-deep font-black shadow-sm"
                 : "text-text-dim hover:text-text-main hover:bg-white/5"
             )}
-            title="Exibir/ocultar quadro único de seleção rápida"
+            title="Abrir quadro infográfico flutuante com todas as opções"
           >
             <ListFilter size={11} className={showBoard ? "text-bg-deep" : "text-text-dim/60"} />
-            <span>{showBoard ? 'Ocultar Quadro' : 'Quadro Único'}</span>
+            <span>Quadro Infográfico</span>
           </button>
         </div>
       </div>
@@ -1750,17 +1749,16 @@ function SuggestionTextArea({
         className="w-full bg-bg-sidebar border border-border-subtle text-text-main text-xs font-semibold rounded-2xl p-3.5 focus:border-primary outline-none transition-all shadow-sm resize-none leading-relaxed"
       />
 
-      {showBoard && (fieldSuggestions.length > 0) && (
+      {fieldSuggestions.length > 0 && (
         <UnifiedSelectionBoard
-          title={`Quadro Único — ${label}`}
+          title={`Quadro Infográfico — ${label}`}
           groups={boardGroups}
           items={!boardGroups ? suggestions : undefined}
           selectedValues={currentValues}
           onToggle={handleToggleItem}
           accent={accentColor}
-          defaultExpanded={true}
-          maxHeightClass={isGrouped ? 'max-h-72' : 'max-h-48'}
-          compact={true}
+          isOpen={showBoard}
+          onClose={() => setShowBoard(false)}
         />
       )}
     </div>

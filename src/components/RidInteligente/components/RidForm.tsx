@@ -964,9 +964,9 @@ Planejamento: ${cleanHtml(f.planejamento)}
               </AnimatePresence>
             </div>
 
-            <div className="col-span-2 space-y-2 relative">
+            <div className="col-span-1 space-y-1.5 relative">
               <div className="flex justify-between items-center mb-1 flex-wrap gap-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">2. Necessidade Básica (Quadro Único)</label>
+                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">2. Necessidade Básica</label>
                 <div className="inline-flex items-center bg-bg-card/90 border border-border-subtle rounded-xl p-0.5 shadow-sm shrink-0">
                   <button
                     type="button"
@@ -989,9 +989,19 @@ Planejamento: ${cleanHtml(f.planejamento)}
                     {fillingField === 'necessidade' ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={11} />}
                     <span>Preencher</span>
                   </button>
+                  <div className="w-px h-3 bg-border-subtle/60 mx-0.5" />
+                  <button
+                    type="button"
+                    onClick={() => setActiveSuggestionField('necessidade')}
+                    className="px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider text-text-dim hover:text-primary hover:bg-primary/10 flex items-center gap-1 transition-all cursor-pointer"
+                    title="Abrir quadro infográfico flutuante de necessidades"
+                  >
+                    <ListFilter size={11} />
+                    <span>Quadro</span>
+                  </button>
                 </div>
               </div>
-              <div className="w-full min-h-[44px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-primary transition-all">
+              <div className="w-full min-h-[60px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-primary transition-all">
                 {formData.necessidade.map((n, i) => {
                   const { title, desc } = parseClinicalTag(n);
                   if (!title) return null;
@@ -1015,16 +1025,17 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 })}
                 <input 
                   type="text"
-                  placeholder={formData.necessidade.length === 0 ? "Clique no quadro abaixo ou digite e pressione Enter..." : "Adicionar outra..."}
-                  className="flex-1 min-w-[140px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
+                  placeholder={formData.necessidade.length === 0 ? "Clique em 'Quadro' ou digite + Enter..." : "Adicionar outra..."}
+                  className="flex-1 min-w-[110px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
                   onKeyDown={(e) => handleAddCustomTag('necessidade', e)}
                 />
               </div>
               <UnifiedSelectionBoard
-                title="Quadro Único — Todas as Necessidades Emocionais"
+                title="Quadro Infográfico — Todas as Necessidades Emocionais"
+                subtitle="Organizadas por fase de vida e Manual THP (Poubel & Rodrigues). Clique para marcar ou desmarcar múltiplas necessidades."
                 accent="primary"
-                compact={true}
-                maxHeightClass="max-h-56"
+                isOpen={activeSuggestionField === 'necessidade'}
+                onClose={() => setActiveSuggestionField(null)}
                 selectedValues={formData.necessidade}
                 onToggle={(name) => {
                   setFormData(prev => {
@@ -1061,9 +1072,9 @@ Planejamento: ${cleanHtml(f.planejamento)}
               />
             </div>
             
-            <div className="col-span-2 space-y-2 relative">
+            <div className="col-span-1 space-y-1.5 relative">
               <div className="flex justify-between items-center mb-1 flex-wrap gap-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">3. Esquema Ativado (Quadro Único — 5 Domínios)</label>
+                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">3. Esquema Ativado</label>
                 <div className="inline-flex items-center bg-bg-card/90 border border-border-subtle rounded-xl p-0.5 shadow-sm shrink-0">
                   <button
                     type="button"
@@ -1086,9 +1097,19 @@ Planejamento: ${cleanHtml(f.planejamento)}
                     {fillingField === 'esquema' ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={11} />}
                     <span>Preencher</span>
                   </button>
+                  <div className="w-px h-3 bg-border-subtle/60 mx-0.5" />
+                  <button
+                    type="button"
+                    onClick={() => setActiveSuggestionField('esquema')}
+                    className="px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider text-text-dim hover:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1 transition-all cursor-pointer"
+                    title="Abrir quadro infográfico flutuante dos 18 Esquemas"
+                  >
+                    <ListFilter size={11} />
+                    <span>Quadro</span>
+                  </button>
                 </div>
               </div>
-              <div className="w-full min-h-[44px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-primary transition-all">
+              <div className="w-full min-h-[60px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-primary transition-all">
                 {formData.esquema.map((s, i) => {
                   const { title, desc } = parseClinicalTag(s);
                   if (!title) return null;
@@ -1112,16 +1133,17 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 })}
                 <input 
                   type="text"
-                  placeholder={formData.esquema.length === 0 ? "Clique no quadro abaixo ou digite e pressione Enter..." : "Adicionar outro..."}
-                  className="flex-1 min-w-[140px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
+                  placeholder={formData.esquema.length === 0 ? "Clique em 'Quadro' ou digite + Enter..." : "Adicionar outro..."}
+                  className="flex-1 min-w-[110px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
                   onKeyDown={(e) => handleAddCustomTag('esquema', e)}
                 />
               </div>
               <UnifiedSelectionBoard
-                title="Quadro Único — Todos os 18 Esquemas Iniciais Desadaptativos"
+                title="Quadro Infográfico — 18 Esquemas Iniciais Desadaptativos (5 Domínios)"
+                subtitle="Visualize todos os 5 domínios de Jeffrey Young de uma só vez, com definições e perguntas clínicas."
                 accent="amber"
-                compact={true}
-                maxHeightClass="max-h-56"
+                isOpen={activeSuggestionField === 'esquema'}
+                onClose={() => setActiveSuggestionField(null)}
                 selectedValues={formData.esquema}
                 onToggle={(name) => {
                   setFormData(prev => {
@@ -1137,6 +1159,7 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 }}
                 groups={SCHEMAS_DATA.map(d => ({
                   label: d.domain,
+                  subtitle: d.description,
                   colorClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
                   items: d.schemas.map(s => ({ name: s.name, desc: s.definition, question: s.question }))
                 }))}
@@ -1193,11 +1216,11 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 placeholder="O que passou pela sua cabeça?"
               />
               <UnifiedSelectionBoard
-                title="Quadro Único — Distorções Cognitivas"
+                title="Quadro Infográfico — Distorções Cognitivas"
+                subtitle="Selecione as distorções cognitivas identificadas no pensamento automático."
                 accent="rose"
-                compact={true}
-                defaultExpanded={activeSuggestionField === 'pensamento'}
-                maxHeightClass="max-h-40"
+                isOpen={activeSuggestionField === 'pensamento'}
+                onClose={() => setActiveSuggestionField(null)}
                 selectedValues={COGNITIVE_DISTORTIONS.map(d => d.name).filter(name => (formData.pensamento || '').includes(`[Distorção: ${name}]`))}
                 items={COGNITIVE_DISTORTIONS.map(d => ({ name: d.name, desc: d.description }))}
                 onToggle={(name) => {
@@ -1273,12 +1296,12 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 </div>
               </div>
               <UnifiedSelectionBoard
-                title="Quadro Único — Emoções"
+                title="Quadro Infográfico — Emoções Básicas e Sintomas Físicos"
+                subtitle="Visualize todas as emoções e seus correlatos somáticos típicos."
                 accent="cyan"
-                compact={true}
                 showSearch={false}
-                defaultExpanded={true}
-                maxHeightClass="max-h-36"
+                isOpen={activeSuggestionField === 'emocao'}
+                onClose={() => setActiveSuggestionField(null)}
                 selectedValues={formData.emocao.name ? [formData.emocao.name] : []}
                 items={BASIC_EMOTIONS.map(e => ({ name: e.name, desc: e.symptoms }))}
                 onToggle={(name) => {
