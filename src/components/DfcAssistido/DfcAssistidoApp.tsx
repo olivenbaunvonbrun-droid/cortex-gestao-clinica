@@ -30,7 +30,8 @@ import {
   COGNITIVE_DISTORTIONS,
   SITUATION_SUGGESTIONS,
   BEHAVIOR_SUGGESTIONS,
-  CONSEQUENCE_SUGGESTIONS
+  CONSEQUENCE_SUGGESTIONS,
+  STRESSOR_GROUPS
 } from '../RidInteligente/constants';
 
 // Helper components
@@ -58,6 +59,7 @@ export default function DfcAssistidoApp({ activePatientId, lockPatient = false, 
   // Situation inputs
   const [situations, setSituations] = useState<DfcSituation[]>([]);
   const [sitDescription, setSitDescription] = useState<string>('');
+  const [sitStressors, setSitStressors] = useState<string>('');
   const [sitThought, setSitThought] = useState<string>('');
   const [sitMeaning, setSitMeaning] = useState<string>('');
   const [sitEmotion, setSitEmotion] = useState<string>('');
@@ -162,6 +164,7 @@ export default function DfcAssistidoApp({ activePatientId, lockPatient = false, 
 
     const newSit: DfcSituation = {
       situation: sitDescription,
+      stressors: sitStressors.trim() || undefined,
       automaticThought: sitThought,
       meaning: sitMeaning,
       emotion: sitEmotion,
@@ -544,6 +547,13 @@ Situação ${idx + 1}: ${s.situation}
                             />
                             <input 
                               type="text"
+                              value={sitStressors}
+                              onChange={(e) => setSitStressors(e.target.value)}
+                              placeholder="Estressores (Reais / Distorcidos)"
+                              className="bg-bg-card border border-rose-500/25 text-text-main text-xs font-bold rounded-xl px-4 h-10 outline-none focus:border-rose-400 transition-all"
+                            />
+                            <input 
+                              type="text"
                               required
                               value={sitThought}
                               onChange={(e) => setSitThought(e.target.value)}
@@ -747,6 +757,16 @@ Situação ${idx + 1}: ${s.situation}
               items: SITUATION_SUGGESTIONS,
               selectedValues: splitSemi(sitDescription),
               onToggle: (name) => toggleSemi(sitDescription, setSitDescription, name)
+            },
+            {
+              id: 'estressores',
+              label: 'Estressores (Reais, Distorcidos & Interoceptivos)',
+              shortLabel: 'Estressores',
+              subtitle: 'Baseado no Manual Diagnóstico Contextual-Funcional (p. 13, 63, 182–188) e F12 do Manual THP.',
+              accent: 'rose',
+              selectedValues: splitSemi(sitStressors),
+              onToggle: (name) => toggleSemi(sitStressors, setSitStressors, name),
+              groups: STRESSOR_GROUPS
             },
             {
               id: 'necessidade',

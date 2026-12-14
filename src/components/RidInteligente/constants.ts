@@ -350,3 +350,146 @@ export const CONSEQUENCE_SUGGESTIONS = {
     "Estagnação profissional ou pessoal"
   ]
 };
+
+export const STRESSOR_GROUPS = [
+  {
+    label: "Estressores Reais (Exteroceptivos / Cotidianos)",
+    subtitle: "Situações aversivas concretas do ambiente externo que requerem ação resolutiva para atenuar ou eliminar (Manual CF, p. 13).",
+    colorClass: "text-rose-400 bg-rose-500/10 border-rose-500/25",
+    items: [
+      {
+        name: "Conflito interpessoal ou hostilidade real",
+        desc: "Discussões, críticas hostis, bullying ou ambiente relacional coercitivo concreto.",
+        question: "Houve alguma fala, atitude ou conflito observável que gerou tensão real nesta situação?"
+      },
+      {
+        name: "Sobrecarga ocupacional / prazos rígidos",
+        desc: "Volume excessivo de trabalho ou estudos, pressão por desempenho e falta de tempo hábil.",
+        question: "O nível de demandas ou prazos atuais está acima da sua capacidade prática de entrega?"
+      },
+      {
+        name: "Escassez financeira ou insegurança material",
+        desc: "Dívidas, perda de renda, instabilidade profissional ou dificuldade em suprir necessidades básicas.",
+        question: "Existe algum fator financeiro ou material concreto pressionando suas decisões hoje?"
+      },
+      {
+        name: "Perda, luto ou ruptura afetiva",
+        desc: "Separação, afastamento de pessoa significativa, falecimento ou mudança brusca de vínculo.",
+        question: "Esse episódio se conecta a alguma perda, rompimento ou transição afetiva recente?"
+      },
+      {
+        name: "Condição física, dor ou privação de sono",
+        desc: "Fadiga orgânica, insônia, dor crônica, doença ou esgotamento físico real.",
+        question: "Como estavam seu sono, alimentação, energia física ou saúde corporal antes deste episódio?"
+      },
+      {
+        name: "Ambiente punitivo, abusivo ou imprevisível",
+        desc: "Exposição a controle coercitivo, violência verbal/física ou regras instáveis no lar/trabalho.",
+        question: "O ambiente em que você estava oferece segurança previsível ou há risco concreto de punição?"
+      },
+      {
+        name: "Acúmulo de problemas concretos não resolvidos",
+        desc: "Pendências práticas adiadas que seguem gerando cobrança e aversividade contínua.",
+        question: "Há problemas práticos acumulados que continuam cobrando uma solução objetiva?"
+      }
+    ]
+  },
+  {
+    label: "Estressores Distorcidos (Cognitivos / Imaginários)",
+    subtitle: "Eventos interpretados como ameaçadores por conceitos falaciosos, regras rígidas ou distorções que hipersensibilizam o indivíduo (Manual CF, p. 13).",
+    colorClass: "text-amber-400 bg-amber-500/10 border-amber-500/25",
+    items: [
+      {
+        name: "Ameaça percebida sem evidência factual",
+        desc: "Leitura mental ou catastrofização tratando uma hipótese como perigo real imediato.",
+        question: "Essa ameaça está baseada em um fato verificável ou em uma suposição do que pode acontecer?"
+      },
+      {
+        name: "Medo antecipatório de rejeição ou humilhação",
+        desc: "Expectativa distorcida de julgamento severo, ridicularização ou abandono social.",
+        question: "Você está reagindo a uma rejeição real ou ao medo antecipado de desagradar?"
+      },
+      {
+        name: "Autoexigência implacável / perfeccionismo",
+        desc: "Regra rígida interna ('tenho que acertar 100%') transformando tarefas comuns em ameaça.",
+        question: "Qual padrão interno rígido transformou essa situação comum em uma pressão intolerável?"
+      },
+      {
+        name: "Culpa excessiva ou hiper-responsabilização",
+        desc: "Assumir responsabilidade total por emoções, escolhas ou problemas de terceiros.",
+        question: "Você está carregando uma responsabilidade que na prática pertence a outra pessoa?"
+      },
+      {
+        name: "Comparação social depreciativa",
+        desc: "Hipersensibilidade gerada ao comparar-se desfavoravelmente com padrões idealizados.",
+        question: "Comparar seu desempenho ou vida com os outros ampliou o peso dessa situação?"
+      },
+      {
+        name: "Ruminação de cenários hipotéticos ('e se...')",
+        desc: "Antecipação repetitiva de desastres improváveis gerando ativação ansiosa contínua.",
+        question: "O sofrimento atual vem do que está acontecendo agora ou de um cenário 'e se...' futuro?"
+      }
+    ]
+  },
+  {
+    label: "Estressores Interoceptivos (Internos / Emocionais)",
+    subtitle: "Estímulos internos (sensações físicas, emoções ou pensamentos) que geram desconforto aversivo e evocam fuga/esquiva (Manual CF, p. 13).",
+    colorClass: "text-cyan-400 bg-cyan-500/10 border-cyan-500/25",
+    items: [
+      {
+        name: "Ativação fisiológica aversiva (taquicardia / aperto)",
+        desc: "Sintomas autonômicos intensos (falta de ar, suor, tensão) interpretados como perda de controle.",
+        question: "Alguma sensação física desconfortável disparou urgência para escapar da situação?"
+      },
+      {
+        name: "Intolerância ao mal-estar emocional",
+        desc: "Angústia, vergonha, tristeza ou frustração vivenciadas como insuportáveis.",
+        question: "O que pareceu mais difícil de suportar: o evento em si ou a emoção que ele despertou?"
+      },
+      {
+        name: "Pensamentos intrusivos ou memórias aversivas",
+        desc: "Lembranças traumáticas, imagens indesejadas ou gatilhos emocionais do histórico de vida.",
+        question: "Essa situação reativou alguma lembrança dolorosa ou pensamento intrusivo recorrente?"
+      },
+      {
+        name: "Fissura, impulso intenso ou inquietação",
+        desc: "Urgência interna (craving/impulsividade) pressionando por alívio imediato.",
+        question: "Houve uma urgência física ou impulso difícil de adiar antes de agir?"
+      },
+      {
+        name: "Sensação de vazio, tédio aversivo ou solidão",
+        desc: "Estado interno de desamparo ou privação emocional que motiva comportamentos de fuga.",
+        question: "A sensação de vazio ou solidão serviu como gatilho para buscar distração ou alívio rápido?"
+      }
+    ]
+  },
+  {
+    label: "Operações Estabelecedoras & Acúmulo Crônico",
+    subtitle: "Variáveis contextuais que modulam e amplificam a sensibilidade aos estressores e o risco de desamparo (Manual CF, p. 63, 182–188).",
+    colorClass: "text-purple-400 bg-purple-500/10 border-purple-500/25",
+    items: [
+      {
+        name: "Acúmulo prolongado de frustrações e privações",
+        desc: "Sequência de tentativas frustradas sem reforçamento natural, reduzindo a tolerância.",
+        question: "Você sente que esse episódio foi 'a gota d'água' após várias frustrações acumuladas?"
+      },
+      {
+        name: "Privação de descanso, lazer e descompressão",
+        desc: "Ausência de pausas e atividades prazerosas (Hedonismo Responsável) para amortecer o estresse.",
+        question: "Há quanto tempo você não tem momentos reais de descanso e prazer sem culpa?"
+      },
+      {
+        name: "Isolamento social / ausência de rede de apoio",
+        desc: "Falta de suporte afetivo ou prático para compartilhar a carga estressora.",
+        question: "Você sente que precisa lidar com toda essa pressão completamente sozinho(a)?"
+      },
+      {
+        name: "Exposição crônica de alta magnitude (esgotamento)",
+        desc: "Estressor duradouro levando à fadiga adaptativa, burnout ou desamparo generalizado.",
+        question: "Essa pressão tem sido contínua por semanas ou meses a ponto de gerar exaustão?"
+      }
+    ]
+  }
+];
+
+export const STRESSOR_SUGGESTIONS = STRESSOR_GROUPS.flatMap(g => g.items.map(i => i.name));

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Wand2, Save, AlertCircle, Loader2, BrainCircuit, Activity, BookOpen, Search, X, Printer, Upload, Sparkles, HelpCircle, ListFilter } from 'lucide-react';
+import { Wand2, Save, AlertCircle, Loader2, BrainCircuit, Activity, BookOpen, Search, X, Printer, Upload, Sparkles, HelpCircle, ListFilter, Plus } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { toast } from 'react-hot-toast';
 import { RidEntry, AppSettings } from '../types';
@@ -21,7 +21,9 @@ import {
   COGNITIVE_DISTORTIONS,
   SITUATION_SUGGESTIONS,
   BEHAVIOR_SUGGESTIONS,
-  CONSEQUENCE_SUGGESTIONS
+  CONSEQUENCE_SUGGESTIONS,
+  STRESSOR_GROUPS,
+  STRESSOR_SUGGESTIONS
 } from '../constants';
 import { ClinicalLibrary } from './ClinicalLibrary';
 import { generateClinicalReportHTML } from '../lib/exportUtils';
@@ -160,34 +162,42 @@ function parseClinicalTag(rawTag: string): { title: string; desc?: string } {
 export function RidForm({ onSave, onCancel, initialData, settings, patientId, patientName, patientAge, isSaving = false }: RidFormProps) {
   const [formData, setFormData] = useState<Omit<RidEntry, 'id' | 'date' | 'analysis'>>(() => {
     if (initialData) {
+      const initialEmotions = Array.isArray(initialData.emocoes) && initialData.emocoes.length > 0
+        ? initialData.emocoes
+        : (initialData.emocao?.name ? [{ name: initialData.emocao.name, intensity: initialData.emocao.intensity ?? 50 }] : []);
       return {
         patientName: '',
         patientAge: '',
         situacao: '',
         pensamento: '',
-        emocao: { name: '', intensity: 50 },
+        emocao: initialEmotions[0] || { name: '', intensity: 50 },
         comportamento: '',
         consequenciasCurtoPrazo: initialData.consequenciasCurtoPrazo || (initialData as any).consequencias || '',
         consequenciasLongoPrazo: initialData.consequenciasLongoPrazo || '',
         ...initialData,
         // Normalização e separação em tags clínicas independentes e limpas
+        estressores: splitAndCleanClinicalTags(initialData.estressores),
         necessidade: splitAndCleanClinicalTags(initialData.necessidade),
         esquema: splitAndCleanClinicalTags(initialData.esquema),
+        emocoes: initialEmotions,
       };
     }
     return {
       patientName: '',
       patientAge: '',
       situacao: '',
+      estressores: [],
       necessidade: [],
       esquema: [],
       pensamento: '',
       emocao: { name: '', intensity: 50 },
+      emocoes: [],
       comportamento: '',
       consequenciasCurtoPrazo: '',
       consequenciasLongoPrazo: '',
     };
   });
+  const [customEmotionName, setCustomEmotionName] = useState('');
   
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<string | undefined>(initialData?.analysis);
@@ -231,6 +241,8 @@ export function RidForm({ onSave, onCancel, initialData, settings, patientId, pa
     switch (fieldName) {
       case 'situacao':
         return SITUATION_SUGGESTIONS;
+      case 'estressores':
+        return STRESSOR_SUGGESTIONS;
       case 'necessidade':
         return NEEDS_DATA.flatMap(c => 
           ((c as any).items || c.needs || []).map((n: any) => typeof n === 'string' ? n : n.name)
@@ -290,36 +302,44 @@ export function RidForm({ onSave, onCancel, initialData, settings, patientId, pa
         .map(item => item.split(':')[0].replace(/^[•\s*-]+/, '').trim())
         .filter(Boolean);
 
-      if (fieldName === 'necessidade' || fieldName === 'esquema') {
+      if (fieldName === 'necessidade' || fieldName === 'esquema' || fieldName === 'estressores') {
         const itemsToInsert = cleanItems.length > 0 
           ? cleanItems 
           : (res.text ? splitAndCleanClinicalTags(res.text).map(t => t.split(':')[0].trim()) : []);
 
         if (itemsToInsert.length > 0) {
           setFormData(prev => {
-            const currentList = (prev[fieldName] as string[]) || [];
+            const currentList = ((prev as any)[fieldName] as string[]) || [];
             const existing = new Set(currentList);
             itemsToInsert.forEach(t => existing.add(t));
             return { ...prev, [fieldName]: Array.from(existing) };
           });
-          toast.success(fieldName === 'necessidade' 
-            ? "Necessidades do catálogo inseridas com sucesso!" 
-            : "Esquemas do catálogo inseridos com sucesso!"
+          toast.success(
+            fieldName === 'necessidade'
+              ? "Necessidades do catálogo inseridas com sucesso!"
+              : fieldName === 'esquema'
+                ? "Esquemas do catálogo inseridos com sucesso!"
+                : "Estressores inseridos com sucesso!"
           );
         } else {
           toast("Nenhum item do catálogo correspondeu diretamente ao relato.");
         }
       } else if (fieldName === 'emocao') {
-        const emoName = cleanItems.length > 0 ? cleanItems[0] : (res.emotion?.name || res.text || '');
-        if (emoName) {
-          setFormData(prev => ({
-            ...prev,
-            emocao: {
-              name: emoName,
-              intensity: res.emotion?.intensity ?? prev.emocao.intensity
+        const emoNames = cleanItems.length > 0 ? cleanItems : (res.emotion?.name ? [res.emotion.name] : res.text ? [res.text] : []);
+        if (emoNames.length > 0) {
+          setFormData(prev => {
+            const existing = [...(prev.emocoes || [])];
+            for (const name of emoNames) {
+              const clean = name.trim();
+              if (!clean) continue;
+              if (!existing.some(e => e.name.toLowerCase() === clean.toLowerCase())) {
+                existing.push({ name: clean, intensity: res.emotion?.intensity ?? 60 });
+              }
             }
-          }));
-          toast.success(`Emoção identificada: ${emoName}`);
+            const primary = existing[0] || { name: '', intensity: 50 };
+            return { ...prev, emocoes: existing, emocao: primary };
+          });
+          toast.success(`Emoção(ões) identificada(s): ${emoNames.join(', ')}`);
         }
       } else if (fieldName === 'pensamento') {
         const itemsToInsert = cleanItems.length > 0 ? cleanItems : (res.text ? [res.text.trim()] : []);
@@ -579,7 +599,53 @@ Planejamento: ${cleanHtml(f.planejamento)}
     }
   };
 
-  const [activeSuggestionField, setActiveSuggestionField] = useState<'necessidade' | 'esquema' | 'pensamento' | 'emocao' | 'situacao' | 'comportamento' | 'consequenciasCurtoPrazo' | 'consequenciasLongoPrazo' | null>(null);
+  const [activeSuggestionField, setActiveSuggestionField] = useState<'situacao' | 'estressores' | 'necessidade' | 'esquema' | 'pensamento' | 'emocao' | 'comportamento' | 'consequenciasCurtoPrazo' | 'consequenciasLongoPrazo' | null>(null);
+
+  const syncEmotions = (nextList: { name: string; intensity: number }[]) => {
+    const primary = nextList.length > 0
+      ? [...nextList].sort((a, b) => b.intensity - a.intensity)[0]
+      : { name: '', intensity: 50 };
+    setFormData(prev => ({
+      ...prev,
+      emocoes: nextList,
+      emocao: primary
+    }));
+  };
+
+  const handleToggleEmotion = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    const current = formData.emocoes || [];
+    const exists = current.some(e => e.name.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      syncEmotions(current.filter(e => e.name.toLowerCase() !== clean.toLowerCase()));
+    } else {
+      syncEmotions([...current, { name: clean, intensity: 60 }]);
+    }
+  };
+
+  const handleAddManualEmotion = () => {
+    const clean = customEmotionName.trim();
+    if (!clean) return;
+    const current = formData.emocoes || [];
+    if (!current.some(e => e.name.toLowerCase() === clean.toLowerCase())) {
+      syncEmotions([...current, { name: clean, intensity: 60 }]);
+    }
+    setCustomEmotionName('');
+  };
+
+  const handleEmotionIntensityChange = (index: number, intensity: number) => {
+    const current = [...(formData.emocoes || [])];
+    if (!current[index]) return;
+    current[index] = { ...current[index], intensity };
+    syncEmotions(current);
+  };
+
+  const handleRemoveEmotion = (index: number) => {
+    const current = [...(formData.emocoes || [])];
+    current.splice(index, 1);
+    syncEmotions(current);
+  };
 
   const flatSchemas = SCHEMAS_DATA.flatMap(d => d.schemas);
   const allNeeds = NEEDS_DATA.flatMap(c => c.needs);
@@ -620,21 +686,21 @@ Planejamento: ${cleanHtml(f.planejamento)}
     setActiveSuggestionField(null);
   };
 
-  const handleRemoveTag = (field: 'necessidade' | 'esquema', index: number) => {
+  const handleRemoveTag = (field: 'necessidade' | 'esquema' | 'estressores', index: number) => {
     setFormData(prev => {
-      const current = [...(prev[field] as string[])];
+      const current = [...(((prev as any)[field] as string[]) || [])];
       current.splice(index, 1);
       return { ...prev, [field]: current };
     });
   };
 
-  const handleAddCustomTag = (field: 'necessidade' | 'esquema', e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleAddCustomTag = (field: 'necessidade' | 'esquema' | 'estressores', e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       const value = e.currentTarget.value.trim();
       if (value) {
         setFormData(prev => {
-          const current = prev[field] as string[];
+          const current = (((prev as any)[field] as string[]) || []);
           if (current.includes(value)) return prev;
           return { ...prev, [field]: [...current, value] };
         });
@@ -701,10 +767,16 @@ Planejamento: ${cleanHtml(f.planejamento)}
       patientName: '',
       patientAge: '',
       situacao: "Apresentação do projeto trimestral para a diretoria. O CEO entrou na sala inesperadamente durante minha fala.",
+      estressores: ["Sobrecarga ocupacional / prazos rígidos", "Medo antecipatório de rejeição ou humilhação"],
       necessidade: ["Competência", "Validação", "Aprovação"],
       esquema: ["Defeituosidade", "Fracasso"],
       pensamento: "Eles vão perceber que não sei o que estou dizendo. Vou ser demitido. Todo mundo está vendo que estou tremendo.",
       emocao: { name: "Ansiedade", intensity: 85 },
+      emocoes: [
+        { name: "Ansiedade", intensity: 85 },
+        { name: "Vergonha", intensity: 70 },
+        { name: "Medo", intensity: 65 }
+      ],
       comportamento: "Fuga: Encerrei a apresentação bruscamente para sair da sala.",
       consequenciasCurtoPrazo: "Alívio imediato da ansiedade.",
       consequenciasLongoPrazo: "Reforço do medo e perda de autoridade."
@@ -718,14 +790,17 @@ Planejamento: ${cleanHtml(f.planejamento)}
       patientName: '',
       patientAge: '',
       situacao: '',
+      estressores: [],
       necessidade: [],
       esquema: [],
       pensamento: '',
       emocao: { name: '', intensity: 50 },
+      emocoes: [],
       comportamento: '',
       consequenciasCurtoPrazo: '',
       consequenciasLongoPrazo: '',
     });
+    setCustomEmotionName('');
     setAnalysis(undefined);
     setError(null);
     toast.success('Campos limpos');
@@ -952,6 +1027,71 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 className="w-full h-20 p-3 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main leading-relaxed resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30"
                 placeholder="O que aconteceu? Quem estava presente?"
               />
+            </div>
+
+            {/* 1B. ESTRESSORES (REAIS, DISTORCIDOS, INTEROCEPTIVOS E OPERAÇÕES ESTABELECEDORAS) */}
+            <div className="col-span-2 space-y-1.5 relative">
+              <div className="flex justify-between items-center mb-1 flex-wrap gap-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-rose-400 pl-1">
+                  Estressores (Reais / Distorcidos / Interoceptivos)
+                </label>
+                <div className="inline-flex items-center bg-bg-card/90 border border-border-subtle rounded-xl p-0.5 shadow-sm shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleFieldAsk('estressores', 'Estressores Reais ou Distorcidos')}
+                    disabled={askingField === 'estressores'}
+                    className="px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider text-text-dim hover:text-rose-400 hover:bg-white/5 flex items-center gap-1 transition-all cursor-pointer disabled:opacity-40"
+                    title="Perguntas investigativas para diferenciar estressores reais e distorcidos"
+                  >
+                    {askingField === 'estressores' ? <Loader2 size={10} className="animate-spin text-rose-400" /> : <HelpCircle size={11} className="text-rose-400/80" />}
+                    <span>Perguntar</span>
+                  </button>
+                  <div className="w-px h-3 bg-border-subtle/60 mx-0.5" />
+                  <button
+                    type="button"
+                    onClick={() => handleFieldFill('estressores', 'Estressores Reais ou Distorcidos')}
+                    disabled={fillingField === 'estressores'}
+                    className="px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-1 transition-all cursor-pointer disabled:opacity-40"
+                    title="Identificar estressores reais e distorcidos via IA"
+                  >
+                    {fillingField === 'estressores' ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={11} />}
+                    <span>Preencher</span>
+                  </button>
+                  <div className="w-px h-3 bg-border-subtle/60 mx-0.5" />
+                  <button
+                    type="button"
+                    onClick={() => setActiveSuggestionField('estressores')}
+                    className="px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider text-text-dim hover:text-rose-400 hover:bg-rose-500/10 flex items-center gap-1 transition-all cursor-pointer"
+                    title="Abrir aba de Estressores no Quadro Unificado"
+                  >
+                    <ListFilter size={11} />
+                    <span>Quadro</span>
+                  </button>
+                </div>
+              </div>
+              <div className="w-full min-h-[48px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-rose-400/60 transition-all">
+                {(formData.estressores || []).map((st, i) => (
+                  <span
+                    key={`${st}-${i}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-500/10 text-rose-300 border border-rose-500/25 text-[10px] font-black rounded-lg"
+                  >
+                    <span>{st}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag('estressores', i)}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                ))}
+                <input
+                  type="text"
+                  placeholder={(formData.estressores || []).length === 0 ? "Clique em 'Quadro' ou digite um estressor + Enter..." : "Adicionar outro estressor..."}
+                  className="flex-1 min-w-[160px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
+                  onKeyDown={(e) => handleAddCustomTag('estressores', e)}
+                />
+              </div>
             </div>
 
             <div className="col-span-1 space-y-1.5 relative">
@@ -1183,29 +1323,84 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   </button>
                 </div>
               </div>
-              <div className="flex items-center gap-3 bg-bg-deep p-2.5 border border-border-subtle rounded-xl">
-                <div className="flex-1 flex flex-col">
-                  <div className="flex justify-between text-[10px] text-text-dim font-bold mb-1">
-                    <span>EMOÇÃO: <strong className="text-primary">{formData.emocao.name ? formData.emocao.name.toUpperCase() : 'SELECIONE NO QUADRO'}</strong></span>
-                    <span>{formData.emocao.intensity}%</span>
+              <div className="bg-bg-deep p-2.5 border border-border-subtle rounded-xl space-y-2.5">
+                {(formData.emocoes || []).length === 0 ? (
+                  <div className="text-[10px] text-text-dim/75 py-1 px-1 flex items-center justify-between gap-2">
+                    <span>Nenhuma emoção selecionada. Use o <strong>Quadro</strong> ou digite abaixo:</span>
                   </div>
+                ) : (
+                  <div className="space-y-2">
+                    {(formData.emocoes || []).map((emo, idx) => {
+                      const catalogMatch = BASIC_EMOTIONS.find(
+                        b => b.name.toLowerCase() === emo.name.toLowerCase()
+                      );
+                      return (
+                        <div
+                          key={`${emo.name}-${idx}`}
+                          className="p-2 rounded-lg bg-bg-card/80 border border-border-subtle/70 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
+                            <span className="text-cyan-300 uppercase tracking-wider truncate">
+                              {emo.name}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono text-primary bg-primary/10 border border-primary/25 px-1.5 py-0.5 rounded">
+                                {emo.intensity}%
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveEmotion(idx)}
+                                className="text-text-dim hover:text-rose-400 cursor-pointer"
+                                title="Remover emoção"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          </div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={emo.intensity}
+                            onChange={(e) => handleEmotionIntensityChange(idx, parseInt(e.target.value, 10))}
+                            className="w-full h-1.5 bg-bg-sidebar rounded-full appearance-none cursor-pointer accent-primary outline-none"
+                          />
+                          {catalogMatch && (
+                            <p className="text-[9px] text-text-dim/80 leading-snug">
+                              <strong className="text-cyan-400/90">Sintomas:</strong> {catalogMatch.symptoms}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Inserção manual de nova emoção */}
+                <div className="flex items-center gap-1.5 pt-1 border-t border-border-subtle/50">
                   <input
-                    type="range"
-                    name="emocao-intensity"
-                    min="0"
-                    max="100"
-                    value={formData.emocao.intensity}
-                    onChange={handleChange}
-                    className="w-full h-1.5 bg-bg-sidebar rounded-full appearance-none cursor-pointer accent-primary outline-none"
+                    type="text"
+                    value={customEmotionName}
+                    onChange={(e) => setCustomEmotionName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddManualEmotion();
+                      }
+                    }}
+                    placeholder="Inserir emoção manualmente + Enter..."
+                    className="flex-1 bg-transparent text-xs text-text-main placeholder:text-text-dim/40 outline-none px-1 py-1"
                   />
+                  <button
+                    type="button"
+                    onClick={handleAddManualEmotion}
+                    disabled={!customEmotionName.trim()}
+                    className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[9px] font-black uppercase tracking-wider flex items-center gap-1 disabled:opacity-40 cursor-pointer transition-all"
+                  >
+                    <Plus size={10} /> Add
+                  </button>
                 </div>
               </div>
-              {formData.emocao.name && (
-                <div className="mt-1 p-2 bg-primary/5 border border-primary/10 rounded-lg text-[9px] text-text-dim leading-relaxed">
-                  <span className="font-bold text-primary block mb-0.5">Sintomas Físicos Típicos:</span>
-                  {BASIC_EMOTIONS.find(e => e.name === formData.emocao.name)?.symptoms}
-                </div>
-              )}
             </div>
 
             <div className="col-span-1 space-y-1.5 relative">
@@ -1644,6 +1839,27 @@ Planejamento: ${cleanHtml(f.planejamento)}
             }
           },
           {
+            id: 'estressores',
+            label: 'Estressores (Reais, Distorcidos & Interoceptivos)',
+            shortLabel: 'Estressores',
+            subtitle: 'Baseado no Manual Diagnóstico Contextual-Funcional (p. 13, 63, 182–188) e F12 do Manual THP.',
+            accent: 'rose',
+            selectedValues: formData.estressores || [],
+            onToggle: (name) => {
+              setFormData(prev => {
+                const current = prev.estressores || [];
+                const exists = current.some(v => v.toLowerCase() === name.toLowerCase());
+                return {
+                  ...prev,
+                  estressores: exists
+                    ? current.filter(v => v.toLowerCase() !== name.toLowerCase())
+                    : [...current, name]
+                };
+              });
+            },
+            groups: STRESSOR_GROUPS
+          },
+          {
             id: 'necessidade',
             label: '2. Necessidades Emocionais',
             shortLabel: '2. Necessidade',
@@ -1730,22 +1946,14 @@ Planejamento: ${cleanHtml(f.planejamento)}
           },
           {
             id: 'emocao',
-            label: '5. Emoções & Sintomas Físicos',
+            label: '5. Emoções & Sintomas Físicos (Múltipla Seleção)',
             shortLabel: '5. Emoções',
-            subtitle: 'Selecione a emoção predominante e visualize seus correlatos somáticos.',
+            subtitle: 'Selecione uma ou mais emoções para definir a intensidade (%) individual de cada uma no formulário.',
             accent: 'cyan',
             showSearch: false,
-            selectedValues: formData.emocao.name ? [formData.emocao.name] : [],
+            selectedValues: (formData.emocoes || []).map(e => e.name),
             items: BASIC_EMOTIONS.map(e => ({ name: e.name, desc: e.symptoms })),
-            onToggle: (name) => {
-              setFormData(prev => ({
-                ...prev,
-                emocao: {
-                  ...prev.emocao,
-                  name: prev.emocao.name === name ? '' : name
-                }
-              }));
-            }
+            onToggle: (name) => handleToggleEmotion(name)
           },
           {
             id: 'comportamento',

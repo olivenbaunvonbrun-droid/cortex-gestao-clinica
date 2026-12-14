@@ -5,6 +5,13 @@ import { RidEntry } from "../types";
 export async function analyzeRid(data: Omit<RidEntry, 'id' | 'date' | 'analysis'>): Promise<string> {
   const apiKey = await getApiKey();
   const ai = new GoogleGenAI({ apiKey });
+  const emotionsText = Array.isArray(data.emocoes) && data.emocoes.length > 0
+    ? data.emocoes.map(e => `${e.name} (${e.intensity}%)`).join(', ')
+    : `${data.emocao.name} (${data.emocao.intensity}%)`;
+  const stressorsText = Array.isArray(data.estressores) && data.estressores.length > 0
+    ? data.estressores.join(', ')
+    : 'Não informado';
+
   const prompt = `
     Você é um assistente sênior especialista em Terapia Cognitivo-Comportamental (TCC) de quarta geração, Terapia do Esquema e Análise Contextual-Funcional / Sistema THP (Poubel & Rodrigues).
     Analise o seguinte Registro de Interações Diárias (RID) e forneça insights clínicos profundos, precisos e operacionalizáveis.
@@ -13,10 +20,11 @@ export async function analyzeRid(data: Omit<RidEntry, 'id' | 'date' | 'analysis'
 
     DADOS DO REGISTRO:
     - Situação: ${data.situacao}
+    - Estressores (Reais / Distorcidos / Interoceptivos): ${stressorsText}
     - Necessidade Emocional: ${Array.isArray(data.necessidade) ? data.necessidade.join(', ') : data.necessidade}
     - Esquema/Crença: ${Array.isArray(data.esquema) ? data.esquema.join(', ') : data.esquema}
     - Pensamentos Automáticos: ${data.pensamento}
-    - Emoção: ${data.emocao.name} (${data.emocao.intensity}%)
+    - Emoções e Intensidades: ${emotionsText}
     - Comportamento: ${data.comportamento}
     - Consequências de Curto Prazo: ${data.consequenciasCurtoPrazo}
     - Consequências de Longo Prazo: ${data.consequenciasLongoPrazo}

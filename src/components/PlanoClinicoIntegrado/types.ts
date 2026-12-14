@@ -27,6 +27,7 @@ export interface PciRecord {
 
   // Análise Funcional (RID) Split
   ridSituacao: string;
+  ridEstressores?: string;
   ridPensamento: string;
   ridEmocao: string;
   ridEmocaoIntensidade: number;

@@ -34,6 +34,7 @@ import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
 import { dbWrapper } from './lib/pciDbWrapper';
 import { TCC_CONCEPTS } from './constants';
+import { STRESSOR_GROUPS, STRESSOR_SUGGESTIONS } from '../RidInteligente/constants';
 import { CLINICAL_SUGGESTIONS_DB } from '../BibliotecaAvaliacao/components/ClinicalSuggestionsHelper';
 import { Toaster, toast } from 'react-hot-toast';
 
@@ -1200,6 +1201,15 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                               placeholder="Onde? Quando? Com quem?" 
                             />
                             <SuggestionTextArea 
+                              label="Estressores (Reais / Distorcidos / Interoceptivos)" 
+                              value={formState.ridEstressores || ''} 
+                              onChange={v => setFormState(p => ({ ...p, ridEstressores: v }))} 
+                              suggestions={STRESSOR_SUGGESTIONS}
+                              unifiedTabId="estressores"
+                              rows={2} 
+                              placeholder="Estressores externos reais, interpretações distorcidas ou gatilhos internos..." 
+                            />
+                            <SuggestionTextArea 
                               label="Pensamento Automático" 
                               value={formState.ridPensamento} 
                               onChange={v => setFormState(p => ({ ...p, ridPensamento: v }))} 
@@ -1648,6 +1658,16 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
               items: TCC_CONCEPTS.RID_Contextos,
               selectedValues: splitSemicolon(formState.ridSituacao),
               onToggle: (name) => toggleSemicolonField('ridSituacao', name)
+            },
+            {
+              id: 'estressores',
+              label: 'Estressores (Reais, Distorcidos & Interoceptivos)',
+              shortLabel: 'Estressores',
+              subtitle: 'Baseado no Manual Diagnóstico Contextual-Funcional (p. 13, 63, 182–188) e F12 do Manual THP.',
+              accent: 'rose',
+              selectedValues: splitSemicolon(formState.ridEstressores),
+              onToggle: (name) => toggleSemicolonField('ridEstressores', name),
+              groups: STRESSOR_GROUPS
             },
             {
               id: 'necessidade',

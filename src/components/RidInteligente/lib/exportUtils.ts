@@ -311,8 +311,14 @@ export function generateClinicalReportHTML(entry: RidEntry, settings: AppSetting
         </div>
         <div class="grid-item">
             <b>Resposta Emocional</b>
-            <div class="grid-content">${entry.emocao.name} (${entry.emocao.intensity}%)</div>
+            <div class="grid-content">${Array.isArray(entry.emocoes) && entry.emocoes.length > 0 ? entry.emocoes.map(e => `${e.name} (${e.intensity}%)`).join(' • ') : `${entry.emocao.name} (${entry.emocao.intensity}%)`}</div>
         </div>
+        ${Array.isArray(entry.estressores) && entry.estressores.length > 0 ? `
+        <div class="grid-item" style="grid-column: span 2;">
+            <b>Estressores (Reais / Distorcidos / Interoceptivos)</b>
+            <div class="grid-content">${formatTagList(entry.estressores)}</div>
+        </div>
+        ` : ''}
         <div class="grid-item">
             <b>Necessidades Psicológicas</b>
             <div class="grid-content">${formatTagList(entry.necessidade)}</div>

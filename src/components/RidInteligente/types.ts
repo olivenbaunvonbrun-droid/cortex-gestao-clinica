@@ -14,10 +14,12 @@ export interface RidEntry {
   patientName?: string;
   patientAge?: string;
   situacao: string;
+  estressores?: string[];
   necessidade: string[];
   esquema: string[];
   pensamento: string;
   emocao: Emotion;
+  emocoes?: Emotion[];
   comportamento: string;
   consequenciasCurtoPrazo: string;
   consequenciasLongoPrazo: string;

@@ -9,6 +9,7 @@ export interface PatientData {
 
 export interface DfcSituation {
   situation: string;
+  stressors?: string;
   automaticThought: string;
   meaning: string;
   emotion: string;
