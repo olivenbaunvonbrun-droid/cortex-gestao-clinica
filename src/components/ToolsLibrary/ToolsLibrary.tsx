@@ -388,6 +388,17 @@ const DEFAULT_TOOLS: ToolItem[] = [
 
   // 5. Arsenal & Gestão
   {
+    id: 'biblioteca-manuais',
+    title: 'Biblioteca Digital: 2 Manuais Completos',
+    shortTag: '589 Páginas • Estudo & Consulta',
+    description: 'Conteúdo integral dos 2 livros (Contextual-Funcional + THP) organizado por temas, com sumário digital, busca instantânea, favoritos e notas.',
+    icon: BookOpen,
+    status: 'active',
+    track: 'arsenal',
+    accent: 'from-cyan-500/20 to-emerald-500/10 border-cyan-500/35 text-cyan-300',
+    isNew: true,
+  },
+  {
     id: 'arsenal-thp',
     title: 'Arsenal Clínico THP',
     shortTag: 'Livro 2 • Novo',
@@ -492,7 +503,7 @@ export default function ToolsLibrary({
         const mapped = parsedIds
           .map((id) => DEFAULT_TOOLS.find((t) => t.id === id))
           .filter((t): t is ToolItem => !!t);
-        const priorityTools = ['tdm-ecosystem', 'tdah-ecosystem', 'atlas-contextual', 'arsenal-thp'];
+        const priorityTools = ['tdm-ecosystem', 'tdah-ecosystem', 'biblioteca-manuais', 'atlas-contextual', 'arsenal-thp'];
         const missing = DEFAULT_TOOLS.filter((t) => !parsedIds.includes(t.id));
         const priorityMissing = missing.filter((t) => priorityTools.includes(t.id));
         const otherMissing = missing.filter((t) => !priorityTools.includes(t.id));
@@ -786,25 +797,25 @@ export default function ToolsLibrary({
           {/* Arsenal THP Spotlight */}
           <button
             type="button"
-            onClick={() => onOpenTool('arsenal-thp', selectedPatientId || undefined)}
-            className="text-left p-4 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-bg-card to-teal-500/10 border border-emerald-500/35 hover:border-emerald-400 transition-all group cursor-pointer flex flex-col justify-between gap-3"
+            onClick={() => onOpenTool('biblioteca-manuais', selectedPatientId || undefined)}
+            className="text-left p-4 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-bg-card to-cyan-500/10 border border-emerald-500/35 hover:border-emerald-400 transition-all group cursor-pointer flex flex-col justify-between gap-3"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider bg-emerald-500/25 text-emerald-200 border border-emerald-400/30">
-                Novo • Livro 2
+                Novo • 589 Páginas
               </span>
-              <Scale size={14} className="text-emerald-300" />
+              <BookOpen size={14} className="text-emerald-300" />
             </div>
             <div>
               <h3 className="text-sm font-black text-text-main group-hover:text-emerald-300 transition-colors">
-                Arsenal Clínico THP
+                Biblioteca Digital (2 Livros)
               </h3>
               <p className="text-[11px] text-text-dim mt-0.5 line-clamp-2">
-                Questionamentos Socráticos, Falácias, 10 Direitos, Conflitos e Timer de Meditação.
+                Acesso integral aos 2 manuais por temas, sumário digital, busca instantânea, favoritos e notas.
               </p>
             </div>
             <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-              Abrir Arsenal <ChevronRight size={12} />
+              Abrir Biblioteca <ChevronRight size={12} />
             </div>
           </button>
         </div>

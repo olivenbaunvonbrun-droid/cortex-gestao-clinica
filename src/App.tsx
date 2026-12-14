@@ -37,6 +37,7 @@ const TdahEcosystemApp = React.lazy(() => import('./components/TdahEcosystem/Tda
 const TdmEcosystemApp = React.lazy(() => import('./components/TdmEcosystem/TdmEcosystemApp'));
 const ContextualAtlasApp = React.lazy(() => import('./components/ContextualAtlas/ContextualAtlasApp'));
 const ArsenalThpApp = React.lazy(() => import('./components/ArsenalThp/ArsenalThpApp'));
+const ClinicalLibraryReaderApp = React.lazy(() => import('./components/ClinicalLibraryReader/ClinicalLibraryReaderApp'));
 
 function WindowLoadingFallback() {
   return (
@@ -185,6 +186,7 @@ export default function App() {
     'biblioteca-avaliacao': { title: 'Biblioteca de Avaliação', shortTitle: 'Testes', icon: BookOpen },
     'atlas-contextual': { title: 'Atlas Contextual-Funcional', shortTitle: 'Atlas', icon: GitBranch },
     'arsenal-thp': { title: 'Arsenal Clínico THP', shortTitle: 'Arsenal', icon: Scale },
+    'biblioteca-manuais': { title: 'Biblioteca dos 2 Manuais', shortTitle: 'Livros', icon: BookOpen },
     'teleconsulta': { title: 'Teleconsulta Virtual', shortTitle: 'Vídeo', icon: Video },
     'parametros-clinicos': { title: 'Parâmetros Clínicos', shortTitle: 'Parâmetros', icon: Sparkles },
     'hp-autoconhecimento': { title: 'HP 1: Autoconhecimento', shortTitle: 'HP 1', icon: Brain },
@@ -229,6 +231,7 @@ export default function App() {
       'biblioteca-avaliacao': 'Biblioteca de Avaliação',
       'atlas-contextual': 'Atlas Contextual-Funcional & Armadilhas',
       'arsenal-thp': 'Arsenal Clínico THP (Socrático, Direitos & Meditação)',
+      'biblioteca-manuais': 'Biblioteca Digital — Manuais Clínicos Completos (589 pág.)',
       'teleconsulta': 'Teleconsulta Virtual',
       'parametros-clinicos': 'Parâmetros Clínicos',
       'hp-autoconhecimento': 'HP 1: Autoconhecimento',
@@ -793,6 +796,11 @@ export default function App() {
                   )}
                   {win.id === 'arsenal-thp' && (
                     <ArsenalThpApp
+                      onClose={() => handleCloseTool(win.id)}
+                    />
+                  )}
+                  {win.id === 'biblioteca-manuais' && (
+                    <ClinicalLibraryReaderApp
                       onClose={() => handleCloseTool(win.id)}
                     />
                   )}
