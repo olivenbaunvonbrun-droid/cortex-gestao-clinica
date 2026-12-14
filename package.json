@@ -1,7 +1,10 @@
 {
-  "name": "react-example",
+  "name": "cortex-gestao-clinica",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Cortex — Gestão Clínica Inteligente (Versão Desktop Offline)",
+  "author": "Cortex Gestão Clínica",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -9,7 +12,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test:clinical-record": "node --test tests/clinical-record-safety.test.mjs"
+    "test:clinical-record": "node --test tests/clinical-record-safety.test.mjs",
+    "electron:start": "electron .",
+    "dist:win": "vite build && electron-builder --win --x64"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
@@ -49,9 +54,53 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.3"
+  },
+  "build": {
+    "appId": "com.cortex.gestaoclinica",
+    "productName": "Cortex - Gestao Clinica Inteligente",
+    "asar": true,
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build-assets/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "icon": "build-assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cortex Gestao Clinica",
+      "installerLanguages": ["pt_BR"],
+      "language": "1046",
+      "artifactName": "Cortex-Gestao-Clinica-Instalador-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Cortex-Gestao-Clinica-Portatil-${version}.exe"
+    }
   }
 }
