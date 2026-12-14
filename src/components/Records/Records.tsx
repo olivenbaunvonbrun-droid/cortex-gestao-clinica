@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, FileText, User, ChevronRight, Clock, History, Calendar as CalendarIcon, Save, Download, Plus, Sparkles, Trash2, RotateCcw, Folder, Upload, File, MoreHorizontal, Shield, Eye, Edit, X, Maximize2, Wrench, Brain, ClipboardCheck, ClipboardList, Layers, Activity, TrendingUp, FileSpreadsheet, Zap, AlertTriangle } from 'lucide-react';
+import { Search, FileText, User, ChevronRight, Clock, History, Calendar as CalendarIcon, Save, Download, Plus, Sparkles, Trash2, RotateCcw, Folder, Upload, File, MoreHorizontal, Shield, Eye, Edit, X, Maximize2, Wrench, Brain, ClipboardCheck, ClipboardList, Layers, Activity, TrendingUp, FileSpreadsheet, Zap, AlertTriangle, Compass } from 'lucide-react';
 import { db, type Patient, type MedicalRecord, type MedicalRecordEntry, logAction, type Attachment } from '../../lib/db';
 import { cn, formatDate } from '../../lib/utils';
 import { syncService } from '../../lib/syncService';
@@ -18,6 +18,7 @@ import { renderMarkdown } from '../BibliotecaAvaliacao/utils/markdown';
 import { SCHEMA_DETAILS, YSQ_QUESTIONS } from '../YsqSmartAi/types';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import { IhsResultViewer, YsqResultViewer, RidResultViewer, ThpResultViewer, TdahResultViewer, TdahEcosystemResultViewer, TdmEcosystemResultViewer } from './ResultViewers';
+import { PatientEcosystemDashboard, type ClinicalDiagnosisRecord } from './PatientEcosystemDashboard';
 
 interface RecordsProps {
   preSelectedPatientId?: string | null;
@@ -43,7 +44,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
   const [timelineEvents, setTimelineEvents] = useState<any[]>([]);
   const [timelineViewMode, setTimelineViewMode] = useState<'vertical' | 'horizontal'>('vertical');
   const [isTimelineFullscreen, setIsTimelineFullscreen] = useState(false);
-  const [activeTab, setActiveTab ] = useState<'evolutions' | 'timeline' | 'documents' | 'treatment' | 'longitudinal'>('evolutions');
+  const [activeTab, setActiveTab ] = useState<'ecosystem' | 'evolutions' | 'timeline' | 'documents' | 'treatment' | 'longitudinal'>('ecosystem');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [longitudinalSummary, setLongitudinalSummary] = useState('');
   const [isGeneratingLongitudinal, setIsGeneratingLongitudinal] = useState(false);
@@ -128,6 +129,10 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
           case 'tdah-ecosystem':
             type = 'tdah-ecosystem';
             title = 'Ecossistema de Avaliação: TDAH em Adultos';
+            break;
+          case 'tdm-ecosystem':
+            type = 'tdm-ecosystem';
+            title = 'Ecossistema de Avaliação: Depressão Maior (TDM)';
             break;
           case 'psicometrik': {
             type = 'psicometrik';
@@ -874,6 +879,27 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
     logAction(currentUser, `Atualizou plano de tratamento: ${selectedPatient.nome}`);
   };
 
+  const handleSaveClinicalDiagnosis = async (diag: ClinicalDiagnosisRecord) => {
+    if (!selectedPatient || !record) return;
+    const updatedRecord = {
+      ...record,
+      anamneseData: {
+        ...record.anamneseData,
+        clinicalDiagnosis: diag
+      }
+    };
+    await db.prontuarios.update(selectedPatient.id, { anamneseData: updatedRecord.anamneseData });
+    setRecord(updatedRecord);
+
+    const firebaseUid = auth.currentUser?.uid;
+    if (firebaseUid) {
+      await syncService.saveToCloud(firebaseUid, 'prontuarios', updatedRecord);
+    }
+
+    const currentUser = localStorage.getItem('psiCurrentUsername_v9') || 'unknown';
+    logAction(currentUser, `Atualizou diagnóstico clínico no ecossistema: ${selectedPatient.nome}`);
+  };
+
   const handleDeleteEntry = (timestamp: number) => {
     confirm({
       title: 'Excluir Evolução',
@@ -1245,23 +1271,31 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
             <div className="bg-bg-card border border-border-subtle rounded-[2.5rem] p-10 shadow-2xl relative overflow-hidden">
                <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-bl-[8rem] -mr-32 -mt-32 pointer-events-none" />
 
-                <div className="flex items-center justify-between mb-12 gap-6 relative z-10">
-                <div className="flex items-center gap-6">
-                  <div className="w-20 h-20 rounded-3xl bg-bg-sidebar border border-border-subtle shadow-inner flex items-center justify-center overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between mb-8 gap-5 relative z-10">
+                <div className="flex items-center gap-5">
+                  <div className="w-16 h-16 rounded-3xl bg-bg-sidebar border border-border-subtle shadow-inner flex items-center justify-center overflow-hidden shrink-0">
                     {selectedPatient.fotoPerfilDataUrl ? (
                       <img src={selectedPatient.fotoPerfilDataUrl} alt={selectedPatient.nome} className="w-full h-full object-cover" />
                     ) : (
-                      <span className="font-display font-black text-3xl text-primary uppercase">{selectedPatient.nome[0]}</span>
+                      <span className="font-display font-black text-2xl text-primary uppercase">{selectedPatient.nome[0]}</span>
                     )}
                   </div>
                   <div>
-                    <h2 className="text-3xl font-display font-bold text-text-main tracking-tight">{selectedPatient.nome}</h2>
-                    <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.3em] mt-1 flex items-center gap-2">
-                       <span className="w-4 h-[1px] bg-primary/40" /> Gestão de Prontuário Clínico
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-2xl md:text-3xl font-display font-bold text-text-main tracking-tight">{selectedPatient.nome}</h2>
+                      <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        Ecossistema Ativo
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-black text-text-dim uppercase tracking-[0.22em] mt-1 flex flex-wrap items-center gap-2">
+                       <span className="w-4 h-[1px] bg-primary/40" /> Prontuário Clínico Integrado
+                       {selectedPatient.nascimento && (
+                         <span className="text-text-dim/70">• {new Date().getFullYear() - new Date(selectedPatient.nascimento).getFullYear()} anos</span>
+                       )}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button 
                     onClick={() => {
                       const printWindow = window.open('', '_blank');
@@ -1484,8 +1518,9 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                 </div>
               </div>
 
-              <div className="flex gap-4 mb-10 border-b border-border-subtle pb-4 overflow-x-auto scroller-hide pt-1">
+              <div className="flex gap-2.5 mb-8 border-b border-border-subtle pb-4 overflow-x-auto scroller-hide pt-1">
                 {[
+                  { id: 'ecosystem', label: 'Ecossistema & Trilha', icon: Compass },
                   { id: 'evolutions', label: 'Evoluções', icon: FileText },
                   { id: 'timeline', label: 'Linha do Tempo', icon: Clock },
                   { id: 'documents', label: 'Documentos', icon: Folder },
@@ -1496,7 +1531,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      "flex items-center gap-3 px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap border border-transparent",
+                      "flex items-center gap-2.5 px-4 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap border border-transparent cursor-pointer",
                       activeTab === tab.id 
                         ? tab.id === 'longitudinal'
                           ? "bg-indigo-500 text-white border-indigo-400/30 shadow-lg shadow-indigo-500/20"
@@ -1510,6 +1545,24 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
               </div>
 
               <div className="space-y-10 relative z-10">
+                 {activeTab === 'ecosystem' && (
+                   <PatientEcosystemDashboard
+                     patient={selectedPatient}
+                     record={record}
+                     timelineEvents={timelineEvents}
+                     attachments={attachments}
+                     treatmentPlan={treatmentPlan}
+                     longitudinalSummary={longitudinalSummary}
+                     onSaveDiagnosis={handleSaveClinicalDiagnosis}
+                     onSelectEvent={(ev) => {
+                       setSelectedEvent(ev);
+                       setIsEditingEvent(false);
+                       setModalTab('original');
+                     }}
+                     onSwitchTab={(tab) => setActiveTab(tab)}
+                     openTool={openTool}
+                   />
+                 )}
                  {activeTab === 'evolutions' && (
                    <div className="animate-in fade-in duration-500">
                       <div className="flex items-center justify-between mb-6 gap-4">
