@@ -3,6 +3,7 @@ import { NOT_REPORTED, transcriptText, transcriptToHtml, normalizeProgress, pres
 import { GoogleGenAI as OriginalGoogleGenAI, Type } from "@google/genai";
 import { db } from "../lib/db";
 import { decryptData } from "../lib/crypto";
+import { CONTEXTUAL_FUNCTIONAL_PROMPT_CORE, THP_HP_ECOSYSTEM_CATALOG } from "../data/contextualFunctionalManual";
 
 export function sanitizeAudioMimeType(mime?: string): string {
   const clean = (mime || '').split(';')[0].trim().toLowerCase();
@@ -217,6 +218,7 @@ DIRETRIZES DO FRAMEWORK CLÍNICO INTEGRADO (5 PILARES CIENTÍFICOS AVANÇADOS):
    - Mapeamento de Comportamentos Clinicamente Relevantes em sessão (CRB1: problemas em sessão; CRB2: melhoras/avanços em sessão; CRB3: interpretações funcionais pelo paciente).
 8. RESOLUÇÃO CFP Nº 06/2019 E RIGOR SEMIOLÓGICO:
    - Linguagem técnica formal, impessoal, densa, preservação literal de falas de impacto do paciente entre aspas duplas ("> '...'"), confidencialidade e rigor ético.
+${CONTEXTUAL_FUNCTIONAL_PROMPT_CORE}
 `;
 
 export async function generateContentWithSystemInstruction(prompt: string, systemInstruction: string) {
@@ -2081,46 +2083,63 @@ export interface HpCoachParams {
   patientName?: string;
   exerciseTitle: string;
   userContext: string;
-  mode: 'feedback' | 'simulation' | 'coping_card';
+  mode: 'feedback' | 'simulation' | 'coping_card' | 'ecosystem_report';
 }
 
 export async function generateHpTrainingFeedback(params: HpCoachParams): Promise<string> {
   const apiKey = await getApiKey();
   const ai = new GoogleGenAI({ apiKey });
+  const manualHp = THP_HP_ECOSYSTEM_CATALOG[params.hpId];
+  const manualReference = manualHp
+    ? `
+REFERÊNCIAS OFICIAIS DO MANUAL THP PARA "${params.hpName.toUpperCase()}":
+- Classificação: Habilidade ${manualHp.classification} | Dimensões 6D vinculadas: ${manualHp.linkedDimensions.join(', ')}
+- Valores Comportamentais-Chave: ${manualHp.behavioralValues.map(v => v.name).join(', ')}
+- Conceitos Nucleares do Manual: ${manualHp.keyManualConcepts.join(' | ')}
+- Fichas Oficiais Aplicáveis: ${manualHp.manualFichas.map(f => `${f.code} (${f.title})`).join('; ')}
+`
+    : '';
+
+  const modeLabel =
+    params.mode === 'feedback'
+      ? 'FEEDBACK CLÍNICO CONSTRUTIVO E REFORÇO DE HABILIDADE (BASEADO NAS 6 ETAPAS DO PDP)'
+      : params.mode === 'simulation'
+        ? 'SIMULAÇÃO DE ROLE-PLAY / DESAFIO COMPORTAMENTAL PRÁTICO (ETAPA 5 - REVERSÃO)'
+        : params.mode === 'coping_card'
+          ? 'CARTÃO DE ENFRENTAMENTO RÁPIDO PARA SITUAÇÕES DE GATILHO (ETAPA 3/4)'
+          : 'SÍNTESE CLÍNICA E RELATÓRIO ESTRUTURADO DO ECOSSISTEMA DE TREINAMENTO DA HP (6 ETAPAS DO PDP)';
 
   const prompt = `
-Você é o Treinador Clínico Sênior e Supervisor em Treinamento de Habilidades Psicológicas (THP - Poubel & Rodrigues) e Terapia Cognitivo-Comportamental de 4ª Geração, especialista na habilidade: "${params.hpName}".
+Você é o Treinador Clínico Sênior e Supervisor em Treinamento de Habilidades Psicológicas (THP — Poubel & Rodrigues) e Análise Contextual-Funcional, especialista na habilidade: "${params.hpName}".
 
-DADOS DO TREINO:
+${CLINICAL_FRAMEWORK_PROMPT}
+${manualReference}
+
+DADOS DO TREINO / ECOSSISTEMA:
 - Habilidade Psicológica: ${params.hpName} (ID: ${params.hpId})
 - Paciente: ${params.patientName || "Paciente em atendimento"}
-- Exercício / Registro: "${params.exerciseTitle}"
-- Contexto ou Relato Prático:
+- Exercício / Registro / Foco: "${params.exerciseTitle}"
+- Contexto, Baseline, 4 Níveis e Registros Práticos:
 """
 ${params.userContext}
 """
 
-MODO SOLICITADO: ${
-    params.mode === 'feedback' 
-      ? 'FEEDBACK CLÍNICO CONSTRUTIVO E REFORÇO DE HABILIDADE' 
-      : params.mode === 'simulation' 
-        ? 'SIMULAÇÃO DE ROLE-PLAY / DESAFIO COMPORTAMENTAL PRÁTICO' 
-        : 'CARTÃO DE ENFRENTAMENTO RÁPIDO PARA SITUAÇÕES DE GATILHO'
-  }
+MODO SOLICITADO: ${modeLabel}
 
 DIRETRIZES TÉCNICAS:
-1. Adote tom clínico profissional, empático, encorajador e baseado em evidências.
-2. Seja cirúrgico, estruturado e prático: evite introduções longas.
-3. Se for 'feedback': avalie os pontos fortes demonstrados, aponte onde o paciente pode aprofundar a HP e proponha uma reflexão metacognitiva.
-4. Se for 'simulation': proponha uma cena do cotidiano com 3 opções de resposta ou uma réplica para treino de role-play.
-5. Se for 'coping_card': entregue um cartão visual de enfrentamento com: "Gatilho Antecedente", "Respiração/Ancoragem de 10s", "Frase de Desfusão/Força" e "Micro-Ação Assertiva".
-6. Formatação: Retorne APENAS HTML clássico limpo (<p style='text-align: justify;'>, <ul>, <li>, <strong>) pronto para renderização direta, sem blocos de código markdown.
+1. Adote tom clínico profissional, empático, rigoroso e fundamentado na Taxonomia Contextual-Funcional e no Manual Cognitivo-Comportamental de Habilidades Psicológicas (Poubel & Rodrigues).
+2. Seja cirúrgico, estruturado e prático: evite introduções genéricas e NÃO invente fatos que não constem no relato.
+3. Se for 'feedback': avalie os pontos fortes demonstrados, analise a função mantenedora/armadilhas de reforço envolvidas, indique qual das 6 etapas do PDP precisa de maior foco agora e proponha uma reflexão metacognitiva + ficha recomendada do manual.
+4. Se for 'simulation': proponha uma cena realista do cotidiano com antecedente claro, 3 opções de resposta (disfuncional, intermediária e funcional/alvo) e um roteiro de ensaio verbal + não-verbal (Etapa 5 - Reversão).
+5. Se for 'coping_card': entregue um cartão visual de enfrentamento com: "Gatilho / Operação Estabelecedora", "Ancoragem Somática (10s)", "Reestruturação RRO / Mentalidade Saudável", "Micro-Ação Comportamental Alvo" e "Consequência Natural Esperada".
+6. Se for 'ecosystem_report': gere uma síntese clínica completa do Ecossistema de Treinamento desta HP organizada em: (a) Diagnóstico Funcional do Déficit & 4 Níveis de Autoconhecimento; (b) Análise do Baseline, Valores e Reestruturação Cognitiva; (c) Avaliação da Imersão, Role-Play e Hierarquia de Exposição; (d) Recomendações Práticas para as Próximas Sessões nas 6 Etapas do PDP e Transição para Reforçadores Naturais.
+7. Formatação: Retorne APENAS HTML clássico limpo (<h4 style='margin-top:12px;'>, <p style='text-align: justify;'>, <ul>, <li>, <strong>) pronto para renderização direta, sem blocos de código markdown.
 `;
 
   const response = await ai.models.generateContent({
     model: DEFAULT_CLINICAL_MODEL,
     contents: prompt,
-    config: { maxOutputTokens: 1024 }
+    config: { maxOutputTokens: params.mode === 'ecosystem_report' ? 2048 : 1200 }
   });
 
   return (response.text || "").replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();

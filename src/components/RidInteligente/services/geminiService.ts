@@ -1,12 +1,15 @@
 import { GoogleGenAI, getApiKey, DEFAULT_CLINICAL_MODEL } from "../../../services/geminiService";
+import { CONTEXTUAL_FUNCTIONAL_PROMPT_CORE } from "../../../data/contextualFunctionalManual";
 import { RidEntry } from "../types";
 
 export async function analyzeRid(data: Omit<RidEntry, 'id' | 'date' | 'analysis'>): Promise<string> {
   const apiKey = await getApiKey();
   const ai = new GoogleGenAI({ apiKey });
   const prompt = `
-    Você é um assistente sênior especialista em Terapia Cognitivo-Comportamental (TCC) de quarta geração e Terapia do Esquema. 
-    Analise o seguinte Registro de Interações Diárias (RID) e forneça insights clínicos profundos.
+    Você é um assistente sênior especialista em Terapia Cognitivo-Comportamental (TCC) de quarta geração, Terapia do Esquema e Análise Contextual-Funcional / Sistema THP (Poubel & Rodrigues).
+    Analise o seguinte Registro de Interações Diárias (RID) e forneça insights clínicos profundos, precisos e operacionalizáveis.
+
+    ${CONTEXTUAL_FUNCTIONAL_PROMPT_CORE}
 
     DADOS DO REGISTRO:
     - Situação: ${data.situacao}
@@ -19,24 +22,22 @@ export async function analyzeRid(data: Omit<RidEntry, 'id' | 'date' | 'analysis'
     - Consequências de Longo Prazo: ${data.consequenciasLongoPrazo}
 
     SUA TAREFA:
-    Analise o caso de forma multidimensional utilizando como referência teórica os seguintes parâmetros clínicos avançados:
-    - **Esquemas Cognitivos**: 18 Esquemas Iniciais Desadaptativos (EIDs / Domínios de Young) e os 15 Esquemas Adaptativos (YPQ).
-    - **Crenças Centrais e Intermediárias**: Avaliar crenças (sobre si, outros, mundo) e regras/pressupostos/atitudes, distinguindo versões disfuncionais e adaptativas.
-    - **Distorções Cognitivas e Vieses**: Identificar as 18 distorções de Beck (incluindo catastrofização, pensamento dicotômico, comparação injusta, falácias de justiça/controle/mudança e viés confirmatório) e vieses de negatividade/rejeição/comparação social.
-    - **Estratégias de Enfrentamento (Coping) e Modos**: Diferenciar coping disfuncional (evitação, resignação, hipercompensação) de coping funcional (enfrentamento ativo, regulação emocional, flexibilidade) e mapear os Modos Esquemáticos (Criança Vulnerável/Irritada/Feliz, Pai Punitivo/Exigente, Protetor Distante, Capitulador Complacente, Hipercompensador e Adulto Saudável).
-    - **Necessidades Emocionais Básicas**: Discernir quais necessidades primárias foram frustradas (na história formativa) e quais foram atendidas.
-    - **Padrões Comportamentais, Emoções Nucleares e Fatores Protetivos**: Avaliar comportamentos disfuncionais (autossabotagem, isolamento) vs. funcionais (assertividade, autocuidado), emoções funcionais/disfuncionais e fatores protetivos (autoeficácia, rede de apoio, autocompaixão).
-    - **Parâmetros Clínicos Avançados**: Mapear valores pessoais, metas, propósito existencial, nível de insight, metacognições, tolerância à incerteza/frustração e sensibilidade à rejeição/fracasso.
+    Analise o caso de forma multidimensional integrando Terapia do Esquema + Taxonomia Contextual-Funcional + Sistema THP (10 HPs, 6D's, 5P's e 6 Etapas do PDP):
+    - **Análise Contextual-Funcional (Topografia × Função)**: Identificar Antecedentes/Operações Estabelecedoras (privações de necessidades emocionais), Respostas (Cognitividade, Emotividade, Atividade) e Consequências Imediatas vs. Tardias (R+, R-, P+, P-, Ext), destacando eventuais **Armadilhas de Reforço**.
+    - **Esquemas Cognitivos e Modos**: Mapear EIDs (Domínios de Young), Esquemas Adaptativos, Crenças Centrais/Intermediárias e Modos Esquemáticos ativos.
+    - **Distorções Cognitivas, Regras Verbais e Vieses**: Identificar distorções cognitivas (incluindo possibilismo vs. probabilismo, duplos-padrões, afirmações de "deveria") e vieses de processamento.
+    - **Estratégias de Enfrentamento (Coping) e Função Mantenedora**: Diferenciar resignação, evitação, hipercompensação e estratégias prejudiciais (evitação, supressão, dependência, agressividade) das 3 estratégias saudáveis (resolução direta, contemplação, interpretação inteligente).
+    - **Habilidades Psicológicas Alvo (10 HPs) e 6 Etapas do PDP**: Selecionar exatamente quais das 10 HPs estão deficitárias neste episódio e propor micro-intervenções estruturadas nas etapas do PDP (Motivação, Autoconhecimento nos 4 níveis, Reestruturação, Imersão, Reversão e Refinamento).
 
     Forneça a resposta em formato Markdown estruturado com:
-    1. **Análise do Ciclo Cognitivo e Dinâmica de Esquemas**: Como as crenças centrais e intermediárias ativaram os EIDs ou ativaram modos esquemáticos disfuncionais. Identifique também quais Esquemas Adaptativos e necessidades básicas atendidas/frustradas estão em jogo.
-    2. **Distorções Cognitivas e Vieses**: Identifique quais das 18 distorções clássicas e vieses de processamento ocorreram.
-    3. **Funcionamento da Estratégia de Coping**: Identifique se o comportamento reflete resignação, evitação ou hipercompensação, e como treinar o enfrentamento ativo e flexibilidade psicológica.
-    4. **Reestruturação Cognitiva e Raciocínio Adaptativo**: Sugira pensamentos e crenças alternativas funcionais (sobre si, outros e mundo).
-    5. **Treinamento de Habilidades Psicológicas (Ações Adaptativas)**: Sugestões práticas baseadas em fatores protetivos, regulação emocional (mindfulness, autocompaixão) e parâmetros avançados (repertório de habilidades sociais, diferenciação do self).
+    1. **Análise Contextual-Funcional (Contingências, Operações Estabelecedoras e Armadilhas de Reforço)**: Topografia vs. Função do comportamento, curto vs. longo prazo e impacto nas 6D's / 5P's.
+    2. **Dinâmica de Esquemas, Necessidades Emocionais e Modos**: Como as necessidades frustradas e crenças ativaram EIDs e modos esquemáticos.
+    3. **Distorções Cognitivas, Regras Verbais e Vieses**: Mapeamento preciso das distorções e falácias presentes.
+    4. **Reestruturação Cognitiva (RRO) e Mentalidade Saudável**: Pensamentos e regras alternativas probabilísticas e funcionais (sobre si, outros e mundo).
+    5. **Plano de Treinamento de Habilidades Psicológicas (10 HPs & 6 Etapas do PDP)**: HPs prioritárias a treinar, fichas/técnicas sugeridas e ações práticas de Reversão (ensaio/exposição/experienciação).
     6. **Mensagem de Apoio e Validação Empática**.
 
-    Use uma linguagem profissional, mas acessível e acolhedora.
+    Use uma linguagem profissional, rigorosa, mas acessível e acolhedora.
     IMPORTANTE: Não utilize notação LaTeX (como $\\rightarrow$). Use setas simples em texto se necessário (-> ou =>).
   `;
 

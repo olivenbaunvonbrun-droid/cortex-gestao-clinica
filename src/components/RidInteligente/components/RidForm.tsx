@@ -7,6 +7,8 @@ import { RidEntry, AppSettings } from '../types';
 import { analyzeRid } from '../services/geminiService';
 import { generateClinicalFieldFilling, generateClinicalFieldQuestions } from '../../../services/geminiService';
 import { ClinicalQuestionsModal, QuestionItem } from '../../Common/ClinicalQuestionsModal';
+import { UnifiedSelectionBoard } from '../../Common/UnifiedSelectionBoard';
+import { MANUAL_EMOTIONAL_NEEDS } from '../../../data/contextualFunctionalManual';
 import { cn } from '../lib/utils';
 import { storage } from '../lib/storage';
 import { encryption } from '../lib/encryption';
@@ -962,9 +964,9 @@ Planejamento: ${cleanHtml(f.planejamento)}
               </AnimatePresence>
             </div>
 
-            <div className="space-y-1.5 relative">
-              <div className="flex justify-between items-center mb-1.5 flex-wrap gap-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">2. Necessidade Básica</label>
+            <div className="col-span-2 space-y-2 relative">
+              <div className="flex justify-between items-center mb-1 flex-wrap gap-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">2. Necessidade Básica (Quadro Único)</label>
                 <div className="inline-flex items-center bg-bg-card/90 border border-border-subtle rounded-xl p-0.5 shadow-sm shrink-0">
                   <button
                     type="button"
@@ -987,121 +989,81 @@ Planejamento: ${cleanHtml(f.planejamento)}
                     {fillingField === 'necessidade' ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={11} />}
                     <span>Preencher</span>
                   </button>
-                  <div className="w-px h-3 bg-border-subtle/60 mx-0.5" />
-                  <button 
-                    type="button"
-                    onClick={() => setActiveSuggestionField(activeSuggestionField === 'necessidade' ? null : 'necessidade')}
-                    className={cn(
-                      "px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer",
-                      activeSuggestionField === 'necessidade'
-                        ? "bg-primary text-bg-deep font-black shadow-sm"
-                        : "text-text-dim hover:text-text-main hover:bg-white/5"
-                    )}
-                    title="Ver catálogo de necessidades emocionais básicas"
-                  >
-                    <ListFilter size={11} className={activeSuggestionField === 'necessidade' ? "text-bg-deep" : "text-text-dim/60"} />
-                    <span>Sugerir</span>
-                  </button>
                 </div>
               </div>
-              <div className="w-full min-h-[64px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-col gap-2 items-start focus-within:border-primary transition-all">
+              <div className="w-full min-h-[44px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-primary transition-all">
                 {formData.necessidade.map((n, i) => {
                   const { title, desc } = parseClinicalTag(n);
                   if (!title) return null;
-
                   if (desc) {
                     return (
-                      <div key={i} className="w-full p-2.5 bg-primary/10 border border-primary/25 rounded-xl text-left relative group shadow-sm transition-all hover:border-primary/40">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-[11px] font-black text-primary uppercase tracking-wider">
-                            {title}
-                          </span>
-                          <button 
-                            type="button" 
-                            onClick={() => handleRemoveTag('necessidade', i)} 
-                            className="p-1 text-text-dim hover:text-rose-400 rounded-lg transition-colors cursor-pointer"
-                            title="Remover necessidade"
-                          >
-                            <X size={12} />
-                          </button>
+                      <div key={i} className="w-full p-2 bg-primary/10 border border-primary/25 rounded-xl text-left relative">
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <span className="text-[11px] font-black text-primary uppercase tracking-wider">{title}</span>
+                          <button type="button" onClick={() => handleRemoveTag('necessidade', i)} className="p-0.5 text-text-dim hover:text-rose-400 cursor-pointer"><X size={12} /></button>
                         </div>
-                        <p className="text-[11px] text-text-main/90 font-medium leading-relaxed normal-case">
-                          {desc}
-                        </p>
+                        <p className="text-[11px] text-text-main/90 font-medium leading-relaxed">{desc}</p>
                       </div>
                     );
                   }
-
                   return (
                     <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-primary/10 text-primary border border-primary/20 text-[10px] font-black rounded-lg uppercase tracking-wider">
                       <span>{title}</span>
-                      <button onClick={() => handleRemoveTag('necessidade', i)} className="hover:text-primary-hover cursor-pointer"><X size={10} /></button>
+                      <button type="button" onClick={() => handleRemoveTag('necessidade', i)} className="hover:text-primary-hover cursor-pointer"><X size={10} /></button>
                     </span>
                   );
                 })}
                 <input 
                   type="text"
-                  placeholder={formData.necessidade.length === 0 ? "Adicionar necessidade..." : "Adicionar outra necessidade..."}
-                  className="w-full bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
+                  placeholder={formData.necessidade.length === 0 ? "Clique no quadro abaixo ou digite e pressione Enter..." : "Adicionar outra..."}
+                  className="flex-1 min-w-[140px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
                   onKeyDown={(e) => handleAddCustomTag('necessidade', e)}
                 />
               </div>
-              <AnimatePresence>
-                {activeSuggestionField === 'necessidade' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-20 top-full left-0 right-0 mt-1 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2.5 max-h-80 overflow-y-auto space-y-3"
-                  >
-                    {[
-                      { key: "Necessidades Infantis", label: "Infantis", color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
-                      { key: "Necessidades Conjugais", label: "Conjugais", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
-                      { key: "Necessidades Parentais", label: "Parentais", color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
-                      { key: "Necessidades Adultas", label: "Adultas", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" }
-                    ].map(group => {
-                      const groupData = NEEDS_DATA.find(c => c.category === group.key);
-                      if (!groupData) return null;
-                      const itemsList = (groupData as any).items || groupData.needs.map(n => ({ name: n, question: '' }));
-                      return (
-                        <div key={group.key} className="space-y-2 p-1 border-b border-border-subtle/30 last:border-0 pb-2.5 last:pb-1">
-                          <div className="flex items-center gap-1.5 px-1">
-                            <span className={`px-2 py-0.5 text-[8px] font-black uppercase tracking-wider rounded border ${group.color}`}>
-                              {group.label}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 gap-1.5">
-                            {itemsList.map((nItem: any) => {
-                              const name = typeof nItem === 'string' ? nItem : nItem.name;
-                              const question = typeof nItem === 'string' ? '' : nItem.question;
-                              return (
-                                <button 
-                                  key={name}
-                                  type="button"
-                                  onClick={() => handleSelectSuggestion('necessidade', name)}
-                                  className="w-full text-left p-2 bg-bg-sidebar/50 hover:bg-bg-sidebar border border-border-subtle/50 hover:border-primary/40 rounded-xl transition-all group cursor-pointer"
-                                >
-                                  <span className="block text-[11px] font-black text-text-main group-hover:text-primary transition-colors uppercase tracking-wider">
-                                    {name}
-                                  </span>
-                                  {question && (
-                                    <div className="mt-1 p-1.5 bg-primary/10 border border-primary/20 rounded-lg text-[9.5px] text-primary/95 leading-relaxed font-medium italic">
-                                      💬 <span className="font-bold not-italic">Pergunta ao paciente:</span> "{question}"
-                                    </div>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <UnifiedSelectionBoard
+                title="Quadro Único — Todas as Necessidades Emocionais"
+                accent="primary"
+                compact={true}
+                maxHeightClass="max-h-56"
+                selectedValues={formData.necessidade}
+                onToggle={(name) => {
+                  setFormData(prev => {
+                    const current = prev.necessidade || [];
+                    const exists = current.some(v => v.split(':')[0].trim().toLowerCase() === name.toLowerCase());
+                    return {
+                      ...prev,
+                      necessidade: exists
+                        ? current.filter(v => v.split(':')[0].trim().toLowerCase() !== name.toLowerCase())
+                        : [...current, name]
+                    };
+                  });
+                }}
+                groups={[
+                  ...[
+                    { key: "Necessidades Infantis", label: "Infantis", color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
+                    { key: "Necessidades Conjugais", label: "Conjugais", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
+                    { key: "Necessidades Parentais", label: "Parentais", color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
+                    { key: "Necessidades Adultas", label: "Adultas", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" }
+                  ].map(g => {
+                    const gd = NEEDS_DATA.find(c => c.category === g.key);
+                    return {
+                      label: g.label,
+                      colorClass: g.color,
+                      items: ((gd as any)?.items || gd?.needs || [])
+                    };
+                  }),
+                  {
+                    label: "Manual THP (28 Necessidades)",
+                    colorClass: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
+                    items: MANUAL_EMOTIONAL_NEEDS.map(n => ({ name: n.name, desc: n.definition }))
+                  }
+                ]}
+              />
             </div>
             
-            <div className="space-y-1.5 relative">
-              <div className="flex justify-between items-center mb-1.5 flex-wrap gap-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">3. Esquema Ativado</label>
+            <div className="col-span-2 space-y-2 relative">
+              <div className="flex justify-between items-center mb-1 flex-wrap gap-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-text-dim pl-1">3. Esquema Ativado (Quadro Único — 5 Domínios)</label>
                 <div className="inline-flex items-center bg-bg-card/90 border border-border-subtle rounded-xl p-0.5 shadow-sm shrink-0">
                   <button
                     type="button"
@@ -1124,90 +1086,61 @@ Planejamento: ${cleanHtml(f.planejamento)}
                     {fillingField === 'esquema' ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={11} />}
                     <span>Preencher</span>
                   </button>
-                  <div className="w-px h-3 bg-border-subtle/60 mx-0.5" />
-                  <button 
-                    type="button"
-                    onClick={() => setActiveSuggestionField(activeSuggestionField === 'esquema' ? null : 'esquema')}
-                    className={cn(
-                      "px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer",
-                      activeSuggestionField === 'esquema'
-                        ? "bg-amber-500 text-bg-deep font-black shadow-sm"
-                        : "text-text-dim hover:text-amber-400 hover:bg-white/5"
-                    )}
-                    title="Ver catálogo de esquemas iniciais desadaptativos"
-                  >
-                    <ListFilter size={11} className={activeSuggestionField === 'esquema' ? "text-bg-deep" : "text-text-dim/60"} />
-                    <span>Sugerir</span>
-                  </button>
                 </div>
               </div>
-              <div className="w-full min-h-[64px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-col gap-2 items-start focus-within:border-primary transition-all">
+              <div className="w-full min-h-[44px] p-2 bg-bg-deep border border-border-subtle rounded-xl flex flex-wrap gap-1.5 items-center focus-within:border-primary transition-all">
                 {formData.esquema.map((s, i) => {
                   const { title, desc } = parseClinicalTag(s);
                   if (!title) return null;
-
                   if (desc) {
                     return (
-                      <div key={i} className="w-full p-2.5 bg-amber-500/10 border border-amber-500/25 rounded-xl text-left relative group shadow-sm transition-all hover:border-amber-500/40">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider">
-                            {title}
-                          </span>
-                          <button 
-                            type="button" 
-                            onClick={() => handleRemoveTag('esquema', i)} 
-                            className="p-1 text-text-dim hover:text-rose-400 rounded-lg transition-colors cursor-pointer"
-                            title="Remover esquema"
-                          >
-                            <X size={12} />
-                          </button>
+                      <div key={i} className="w-full p-2 bg-amber-500/10 border border-amber-500/25 rounded-xl text-left relative">
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider">{title}</span>
+                          <button type="button" onClick={() => handleRemoveTag('esquema', i)} className="p-0.5 text-text-dim hover:text-rose-400 cursor-pointer"><X size={12} /></button>
                         </div>
-                        <p className="text-[11px] text-text-main/90 font-medium leading-relaxed normal-case">
-                          {desc}
-                        </p>
+                        <p className="text-[11px] text-text-main/90 font-medium leading-relaxed">{desc}</p>
                       </div>
                     );
                   }
-
                   return (
                     <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-black rounded-lg uppercase tracking-wider">
                       <span>{title}</span>
-                      <button onClick={() => handleRemoveTag('esquema', i)} className="hover:text-amber-300 cursor-pointer"><X size={10} /></button>
+                      <button type="button" onClick={() => handleRemoveTag('esquema', i)} className="hover:text-amber-300 cursor-pointer"><X size={10} /></button>
                     </span>
                   );
                 })}
                 <input 
                   type="text"
-                  placeholder={formData.esquema.length === 0 ? "Adicionar esquema..." : "Adicionar outro esquema..."}
-                  className="w-full bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
+                  placeholder={formData.esquema.length === 0 ? "Clique no quadro abaixo ou digite e pressione Enter..." : "Adicionar outro..."}
+                  className="flex-1 min-w-[140px] bg-transparent border-none text-xs text-text-main focus:ring-0 p-1 placeholder:text-text-dim/40 outline-none"
                   onKeyDown={(e) => handleAddCustomTag('esquema', e)}
                 />
               </div>
-              <AnimatePresence>
-                {activeSuggestionField === 'esquema' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-20 top-full left-0 right-0 mt-1 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2.5 max-h-72 overflow-y-auto grid grid-cols-1 gap-1.5"
-                  >
-                    {flatSchemas.map((s: any) => (
-                      <button 
-                        key={s.name}
-                        type="button"
-                        onClick={() => handleSelectSuggestion('esquema', s.name)}
-                        className="w-full text-left p-2.5 bg-bg-sidebar/50 hover:bg-bg-sidebar border border-border-subtle/50 hover:border-amber-500/40 rounded-xl transition-all group cursor-pointer"
-                      >
-                        <span className="block text-[11px] font-black text-amber-400 uppercase tracking-wider group-hover:text-amber-300">{s.name}</span>
-                        <span className="block text-[10px] text-text-dim leading-relaxed mt-0.5">{s.definition}</span>
-                        {s.question && (
-                          <div className="mt-1.5 p-1.5 bg-amber-500/10 border border-amber-500/20 rounded-lg text-[9.5px] text-amber-300/95 leading-relaxed font-medium italic">
-                            💬 <span className="font-bold not-italic text-amber-400">Pergunta ao paciente:</span> "{s.question}"
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <UnifiedSelectionBoard
+                title="Quadro Único — Todos os 18 Esquemas Iniciais Desadaptativos"
+                accent="amber"
+                compact={true}
+                maxHeightClass="max-h-56"
+                selectedValues={formData.esquema}
+                onToggle={(name) => {
+                  setFormData(prev => {
+                    const current = prev.esquema || [];
+                    const exists = current.some(v => v.split(':')[0].trim().toLowerCase() === name.toLowerCase());
+                    return {
+                      ...prev,
+                      esquema: exists
+                        ? current.filter(v => v.split(':')[0].trim().toLowerCase() !== name.toLowerCase())
+                        : [...current, name]
+                    };
+                  });
+                }}
+                groups={SCHEMAS_DATA.map(d => ({
+                  label: d.domain,
+                  colorClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+                  items: d.schemas.map(s => ({ name: s.name, desc: s.definition, question: s.question }))
+                }))}
+              />
             </div>
 
             <div className="col-span-2 space-y-1.5 relative">
@@ -1259,25 +1192,25 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 className="w-full h-20 p-3 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main italic leading-relaxed resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30"
                 placeholder="O que passou pela sua cabeça?"
               />
-              <AnimatePresence>
-                {activeSuggestionField === 'pensamento' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-10 top-full left-0 right-0 mt-1 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2 max-h-48 overflow-y-auto grid grid-cols-1 gap-1"
-                  >
-                    {COGNITIVE_DISTORTIONS.map(d => (
-                      <button 
-                        key={d.name}
-                        onClick={() => handleSelectSuggestion('pensamento', d.name)}
-                        className="text-left px-3 py-1.5 hover:bg-bg-sidebar rounded-lg transition-colors group cursor-pointer"
-                      >
-                        <span className="block text-[10px] font-black text-text-main uppercase tracking-wider group-hover:text-primary">{d.name}</span>
-                        <span className="block text-[9px] text-text-dim truncate">{d.description}</span>
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <UnifiedSelectionBoard
+                title="Quadro Único — Distorções Cognitivas"
+                accent="rose"
+                compact={true}
+                defaultExpanded={activeSuggestionField === 'pensamento'}
+                maxHeightClass="max-h-40"
+                selectedValues={COGNITIVE_DISTORTIONS.map(d => d.name).filter(name => (formData.pensamento || '').includes(`[Distorção: ${name}]`))}
+                items={COGNITIVE_DISTORTIONS.map(d => ({ name: d.name, desc: d.description }))}
+                onToggle={(name) => {
+                  setFormData(prev => {
+                    const tag = `[Distorção: ${name}]`;
+                    const current = prev.pensamento || '';
+                    if (current.includes(tag)) {
+                      return { ...prev, pensamento: current.replace(tag, '').replace(/\n{2,}/g, '\n').trim() };
+                    }
+                    return { ...prev, pensamento: current.trim() ? `${current.trim()}\n${tag}` : tag };
+                  });
+                }}
+              />
             </div>
 
             <div className="col-span-1 space-y-1.5 relative">
@@ -1322,21 +1255,10 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   </button>
                 </div>
               </div>
-              <div className="flex items-center gap-3 bg-bg-deep p-2 border border-border-subtle rounded-xl h-[52px]">
-                <select
-                  name="emocao-name"
-                  value={formData.emocao.name || ''}
-                  onChange={handleChange}
-                  className="w-24 bg-transparent border-none text-[10px] font-black text-text-main uppercase focus:ring-0 cursor-pointer outline-none"
-                >
-                  <option value="" className="bg-bg-card text-text-dim">Emoção</option>
-                  {BASIC_EMOTIONS.map(e => (
-                    <option key={e.name} value={e.name} className="bg-bg-card text-text-main">{e.name.toUpperCase()}</option>
-                  ))}
-                </select>
+              <div className="flex items-center gap-3 bg-bg-deep p-2.5 border border-border-subtle rounded-xl">
                 <div className="flex-1 flex flex-col">
                   <div className="flex justify-between text-[10px] text-text-dim font-bold mb-1">
-                    <span>NÍVEL</span>
+                    <span>EMOÇÃO: <strong className="text-primary">{formData.emocao.name ? formData.emocao.name.toUpperCase() : 'SELECIONE NO QUADRO'}</strong></span>
                     <span>{formData.emocao.intensity}%</span>
                   </div>
                   <input
@@ -1350,26 +1272,25 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   />
                 </div>
               </div>
-              <AnimatePresence>
-                {activeSuggestionField === 'emocao' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-10 bottom-full left-0 right-0 mb-2 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2 max-h-48 overflow-y-auto grid grid-cols-1 gap-1"
-                  >
-                    {BASIC_EMOTIONS.map(e => (
-                      <button 
-                        key={e.name}
-                        type="button"
-                        onClick={() => handleSelectSuggestion('emocao', e.name)}
-                        className="text-left px-3 py-1.5 hover:bg-bg-sidebar rounded-lg transition-colors group cursor-pointer"
-                      >
-                        <span className="block text-[10px] font-black text-primary uppercase tracking-wider group-hover:text-primary-hover">{e.name}</span>
-                        <span className="block text-[9px] text-text-dim whitespace-normal leading-tight">{e.symptoms}</span>
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <UnifiedSelectionBoard
+                title="Quadro Único — Emoções"
+                accent="cyan"
+                compact={true}
+                showSearch={false}
+                defaultExpanded={true}
+                maxHeightClass="max-h-36"
+                selectedValues={formData.emocao.name ? [formData.emocao.name] : []}
+                items={BASIC_EMOTIONS.map(e => ({ name: e.name, desc: e.symptoms }))}
+                onToggle={(name) => {
+                  setFormData(prev => ({
+                    ...prev,
+                    emocao: {
+                      ...prev.emocao,
+                      name: prev.emocao.name === name ? '' : name
+                    }
+                  }));
+                }}
+              />
               {formData.emocao.name && (
                 <div className="mt-1 p-2 bg-primary/5 border border-primary/10 rounded-lg text-[9px] text-text-dim leading-relaxed">
                   <span className="font-bold text-primary block mb-0.5">Sintomas Físicos Típicos:</span>

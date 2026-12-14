@@ -1,47 +1,46 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  CheckCircle2, 
-  Sparkles, 
-  Play, 
-  Pause, 
-  RotateCcw, 
-  Save, 
-  FileText, 
-  ChevronRight, 
-  Shield, 
-  Activity, 
-  Brain, 
-  BookOpen, 
-  Clock, 
-  Award, 
-  Check, 
-  Copy, 
-  AlertTriangle, 
-  User, 
-  ArrowRight, 
-  ListFilter,
+import { motion } from 'motion/react';
+import {
+  CheckCircle2,
+  Sparkles,
+  Play,
+  Pause,
+  RotateCcw,
+  Save,
+  FileText,
+  ChevronRight,
+  Shield,
+  Activity,
+  Brain,
+  BookOpen,
+  Award,
+  Check,
+  Copy,
+  AlertTriangle,
+  User,
+  ArrowRight,
   Flame,
   X,
   Zap,
   TrendingDown,
   Layers,
   MessageSquare,
-  Compass,
-  HelpCircle,
   CheckCircle,
   Target,
-  ShieldAlert,
   Volume2,
-  Eye,
-  Smile,
-  ShieldCheck,
-  ChevronDown
+  Printer,
+  Eraser,
+  Compass,
+  Plus,
+  Trash2,
+  ClipboardCheck
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { db, Paciente } from '../../lib/db';
-import { HP_TOOLS_CONFIG, HpConfigItem, RolePlayScenario, ExposureStep } from './hpToolsConfig';
+import { HP_TOOLS_CONFIG, HpConfigItem } from './hpToolsConfig';
 import { generateHpTrainingFeedback } from '../../services/geminiService';
+import { PDP_STAGES, THP_HP_ECOSYSTEM_CATALOG } from '../../data/contextualFunctionalManual';
+import { buildHpEcosystemPrintHtml } from './hpEcosystemReport';
 
 interface HpIndividualToolProps {
   hpId: string;
@@ -55,12 +54,29 @@ interface PracticeLogItem {
   date: string;
   exerciseTitle: string;
   notes: string;
-  difficulty: number; // 1-5
+  difficulty: number;
   aiFeedback?: string;
 }
 
-export default function HpIndividualTool({ hpId, activePatientId, userId, onClose }: HpIndividualToolProps) {
+type PdpTabId = 'motivacao' | 'autoconhecimento' | 'reestruturacao' | 'imersao' | 'reversao' | 'refinamento';
+
+const DEFAULT_FOUR_LEVELS = {
+  level1Topography: '',
+  level2Antecedents: '',
+  level3Consequences: '',
+  level4History: ''
+};
+
+const DEFAULT_EXPOSURE_STATUS: Record<number, 'nao_iniciado' | 'em_treino' | 'conquistado'> = {
+  1: 'em_treino',
+  2: 'nao_iniciado',
+  3: 'nao_iniciado',
+  4: 'nao_iniciado'
+};
+
+export default function HpIndividualTool({ hpId, activePatientId, onClose }: HpIndividualToolProps) {
   const config: HpConfigItem = HP_TOOLS_CONFIG[hpId] || HP_TOOLS_CONFIG['hp-autoconhecimento'];
+  const manual = THP_HP_ECOSYSTEM_CATALOG[config.id];
   const IconComponent = config.icon;
 
   // Active Patient State
@@ -68,58 +84,61 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
   const [selectedPatientId, setSelectedPatientId] = useState<string>(activePatientId || '');
   const [selectedPatient, setSelectedPatient] = useState<Paciente | null>(null);
 
-  // Active Tab
-  const [activeTab, setActiveTab] = useState<'psychoed' | 'baseline' | 'lab' | 'coach' | 'history'>('psychoed');
+  // Active PDP Stage Tab (6 Etapas do PDP)
+  const [activeTab, setActiveTab] = useState<PdpTabId>('motivacao');
+  const [autoSavedAt, setAutoSavedAt] = useState<string | null>(null);
+  const isHydratingRef = useRef(false);
 
-  // Baseline Scale State
+  // Etapa 1: Motivação & Valores
+  const [selectedValues, setSelectedValues] = useState<string[]>([]);
+  const [motivationContract, setMotivationContract] = useState<string>('');
+
+  // Etapa 2: Autoconhecimento (Baseline + 4 Níveis)
   const [baselineAnswers, setBaselineAnswers] = useState<Record<string, number>>({});
   const [baselineSavedAt, setBaselineSavedAt] = useState<string | null>(null);
+  const [fourLevels, setFourLevels] = useState(DEFAULT_FOUR_LEVELS);
 
-  // Lab Sub-Tabs
-  const [labSubTab, setLabSubTab] = useState<'roleplay' | 'cognitive' | 'exposure' | 'interactive'>('roleplay');
+  // Etapa 3: Reestruturação & Mentoriação
+  const [customRestructuring, setCustomRestructuring] = useState<{ limiting: string; healthy: string }[]>([]);
+  const [newLimiting, setNewLimiting] = useState('');
+  const [newHealthy, setNewHealthy] = useState('');
+  const [mentorshipModels, setMentorshipModels] = useState('');
+
+  // Etapa 4: Imersão, Fichas Oficiais & Instrumento Interativo
+  const [fichaResponses, setFichaResponses] = useState<Record<string, { answer: string; completed: boolean }>>({});
+  const [immersionDone, setImmersionDone] = useState<Record<string, boolean>>({});
+
+  // Etapa 5: Reversão (Role-Play, Exposição & Experienciação)
+  const [reversaoSubTab, setReversaoSubTab] = useState<'roleplay' | 'exposure' | 'practice'>('roleplay');
   const [selectedRolePlayTier, setSelectedRolePlayTier] = useState<1 | 2>(1);
   const [rolePlayFeedbackNotes, setRolePlayFeedbackNotes] = useState<string>('');
   const [rolePlayDifficulty, setRolePlayDifficulty] = useState<number>(3);
-  const [exposureStatus, setExposureStatus] = useState<Record<number, 'nao_iniciado' | 'em_treino' | 'conquistado'>>({
-    1: 'em_treino',
-    2: 'nao_iniciado',
-    3: 'nao_iniciado',
-    4: 'nao_iniciado',
-  });
-
-  // Practice Logs
+  const [exposureStatus, setExposureStatus] = useState<Record<number, 'nao_iniciado' | 'em_treino' | 'conquistado'>>(DEFAULT_EXPOSURE_STATUS);
   const [logs, setLogs] = useState<PracticeLogItem[]>([]);
   const [newLogExercise, setNewLogExercise] = useState<string>(config.deliberateExercises[0]?.title || '');
   const [newLogNotes, setNewLogNotes] = useState<string>('');
   const [newLogDifficulty, setNewLogDifficulty] = useState<number>(3);
 
-  // AI Coach State
+  // Etapa 6: Refinamento, Supervisor IA & Histórico
+  const [refinementChecked, setRefinementChecked] = useState<Record<number, boolean>>({});
+  const [externalFeedback, setExternalFeedback] = useState<string>('');
   const [aiLoading, setAiLoading] = useState<boolean>(false);
   const [aiResponse, setAiResponse] = useState<string>('');
-  const [aiMode, setAiMode] = useState<'feedback' | 'simulation' | 'coping_card'>('feedback');
+  const [aiMode, setAiMode] = useState<'feedback' | 'simulation' | 'coping_card' | 'ecosystem_report'>('ecosystem_report');
 
   // Interactive Widgets State
-  // 1. HP2: Breathing Guide State
   const [breathActive, setBreathActive] = useState<boolean>(false);
   const [breathPhase, setBreathPhase] = useState<'inhale' | 'hold' | 'exhale'>('inhale');
   const [breathSeconds, setBreathSeconds] = useState<number>(4);
   const [subjectiveDistress, setSubjectiveDistress] = useState<number>(5);
-
-  // 2. HP6: Urge Surfing Timer
   const [urgeActive, setUrgeActive] = useState<boolean>(false);
-  const [urgeTimeLeft, setUrgeTimeLeft] = useState<number>(180); // 3 minutes
-
-  // 3. HP3: Evidence Matrix
+  const [urgeTimeLeft, setUrgeTimeLeft] = useState<number>(180);
   const [thoughtInput, setThoughtInput] = useState<string>('');
   const [evFor, setEvFor] = useState<string>('');
   const [evAgainst, setEvAgainst] = useState<string>('');
   const [altThought, setAltThought] = useState<string>('');
-
-  // 4. HP8: Assertive Shield (NO Generator)
   const [refusalReason, setRefusalReason] = useState<string>('');
   const [generatedRefusal, setGeneratedRefusal] = useState<string>('');
-
-  // 5. HP10: Savoring
   const [savoringActivity, setSavoringActivity] = useState<string>('');
   const [savoringSenses, setSavoringSenses] = useState<string>('');
 
@@ -127,7 +146,9 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
   useEffect(() => {
     const loadPatients = async () => {
       try {
-        const list = (await db.pacientes.toArray()).filter(p => p.status !== 'inativo' || String(p.id) === String(activePatientId));
+        const list = (await db.pacientes.toArray()).filter(
+          p => p.status !== 'inativo' || String(p.id) === String(activePatientId)
+        );
         setPatients(list);
         if (activePatientId) {
           setSelectedPatientId(activePatientId);
@@ -141,60 +162,136 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
     loadPatients();
   }, [activePatientId]);
 
-  // Update selected patient object
+  const getStorageKey = (patientId: string) => `cortex_hp_ecosystem_${config.id}_${patientId}`;
+  const getLegacyStorageKey = (patientId: string) => `cortex_hp_${config.id}_${patientId}`;
+
+  const resetLocalState = () => {
+    setSelectedValues([]);
+    setMotivationContract('');
+    setBaselineAnswers({});
+    setBaselineSavedAt(null);
+    setFourLevels(DEFAULT_FOUR_LEVELS);
+    setCustomRestructuring([]);
+    setMentorshipModels('');
+    setFichaResponses({});
+    setImmersionDone({});
+    setRolePlayFeedbackNotes('');
+    setRolePlayDifficulty(3);
+    setExposureStatus(DEFAULT_EXPOSURE_STATUS);
+    setLogs([]);
+    setRefinementChecked({});
+    setExternalFeedback('');
+    setAiResponse('');
+    setThoughtInput('');
+    setEvFor('');
+    setEvAgainst('');
+    setAltThought('');
+    setRefusalReason('');
+    setGeneratedRefusal('');
+    setSavoringActivity('');
+    setSavoringSenses('');
+  };
+
+  // Load persisted data on patient or HP change
   useEffect(() => {
-    if (selectedPatientId) {
-      const p = patients.find(it => it.id === selectedPatientId) || null;
-      setSelectedPatient(p);
-      loadPatientHpData(selectedPatientId);
-    }
-  }, [selectedPatientId, patients]);
+    setNewLogExercise(config.deliberateExercises[0]?.title || '');
+    if (!selectedPatientId) return;
+    const p = patients.find(it => it.id === selectedPatientId) || null;
+    setSelectedPatient(p);
 
-  // Storage key
-  const getStorageKey = (patientId: string) => `cortex_hp_${config.id}_${patientId}`;
-
-  const loadPatientHpData = (patientId: string) => {
+    isHydratingRef.current = true;
     try {
-      const raw = localStorage.getItem(getStorageKey(patientId));
+      const raw = localStorage.getItem(getStorageKey(selectedPatientId)) || localStorage.getItem(getLegacyStorageKey(selectedPatientId));
       if (raw) {
         const data = JSON.parse(raw);
+        setSelectedValues(data.selectedValues || []);
+        setMotivationContract(data.motivationContract || '');
         setBaselineAnswers(data.baselineAnswers || {});
         setBaselineSavedAt(data.baselineSavedAt || null);
+        setFourLevels(data.fourLevels || DEFAULT_FOUR_LEVELS);
+        setCustomRestructuring(data.customRestructuring || []);
+        setMentorshipModels(data.mentorshipModels || '');
+        setFichaResponses(data.fichaResponses || {});
+        setImmersionDone(data.immersionDone || {});
+        setRolePlayFeedbackNotes(data.rolePlayFeedbackNotes || '');
+        setRolePlayDifficulty(data.rolePlayDifficulty || 3);
+        setExposureStatus(data.exposureStatus || DEFAULT_EXPOSURE_STATUS);
         setLogs(data.logs || []);
-        if (data.exposureStatus) setExposureStatus(data.exposureStatus);
+        setRefinementChecked(data.refinementChecked || {});
+        setExternalFeedback(data.externalFeedback || '');
+        setAiResponse(data.aiResponse || '');
+        if (data.updatedAt) {
+          setAutoSavedAt(new Date(data.updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+        }
       } else {
-        setBaselineAnswers({});
-        setBaselineSavedAt(null);
-        setLogs([]);
+        resetLocalState();
+        setAutoSavedAt(null);
       }
     } catch (err) {
-      console.error('Erro ao ler dados de HP do localStorage:', err);
+      console.error('Erro ao ler dados do ecossistema HP:', err);
+    } finally {
+      setTimeout(() => {
+        isHydratingRef.current = false;
+      }, 150);
     }
-  };
+  }, [selectedPatientId, patients, config.id]);
 
-  const persistPatientHpData = (
-    updatedAnswers: Record<string, number>,
-    updatedLogs: PracticeLogItem[],
-    savedTimestamp: string | null,
-    updatedExposure?: Record<number, 'nao_iniciado' | 'em_treino' | 'conquistado'>
-  ) => {
-    if (!selectedPatientId) return;
-    try {
-      const payload = {
-        hpId: config.id,
-        hpName: config.name,
-        patientId: selectedPatientId,
-        baselineAnswers: updatedAnswers,
-        baselineSavedAt: savedTimestamp,
-        logs: updatedLogs,
-        exposureStatus: updatedExposure || exposureStatus,
-        updatedAt: new Date().toISOString()
-      };
-      localStorage.setItem(getStorageKey(selectedPatientId), JSON.stringify(payload));
-    } catch (err) {
-      console.error('Erro ao persistir dados de HP:', err);
-    }
-  };
+  // Auto-save debounced to localStorage
+  useEffect(() => {
+    if (!selectedPatientId || isHydratingRef.current) return undefined;
+    const timer = setTimeout(() => {
+      try {
+        const now = new Date();
+        const payload = {
+          hpId: config.id,
+          hpName: config.name,
+          patientId: selectedPatientId,
+          selectedValues,
+          motivationContract,
+          baselineAnswers,
+          baselineSavedAt,
+          fourLevels,
+          customRestructuring,
+          mentorshipModels,
+          fichaResponses,
+          immersionDone,
+          rolePlayFeedbackNotes,
+          rolePlayDifficulty,
+          exposureStatus,
+          logs,
+          refinementChecked,
+          externalFeedback,
+          aiResponse,
+          updatedAt: now.toISOString()
+        };
+        localStorage.setItem(getStorageKey(selectedPatientId), JSON.stringify(payload));
+        setAutoSavedAt(now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+      } catch (err) {
+        console.error('Erro no auto-save do ecossistema HP:', err);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [
+    selectedPatientId,
+    config.id,
+    config.name,
+    selectedValues,
+    motivationContract,
+    baselineAnswers,
+    baselineSavedAt,
+    fourLevels,
+    customRestructuring,
+    mentorshipModels,
+    fichaResponses,
+    immersionDone,
+    rolePlayFeedbackNotes,
+    rolePlayDifficulty,
+    exposureStatus,
+    logs,
+    refinementChecked,
+    externalFeedback,
+    aiResponse
+  ]);
 
   // Score Calculations
   const calculateBaselineScore = () => {
@@ -212,88 +309,147 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
 
   const getBaselineClassification = (pct: number) => {
     if (pct < 45) return { label: 'Déficit Significativo (Alvo Prioritário)', color: 'text-rose-400', badge: 'bg-rose-500/10 border-rose-500/30 text-rose-300' };
-    if (pct <= 70) return { label: 'Repertório Moderado (Necessita Treino)', color: 'text-amber-400', badge: 'bg-amber-500/10 border-amber-500/30 text-amber-300' };
+    if (pct <= 70) return { label: 'Repertório Moderado (Em Desenvolvimento)', color: 'text-amber-400', badge: 'bg-amber-500/10 border-amber-500/30 text-amber-300' };
     return { label: 'Habilidade Consolidada (Maestria)', color: 'text-emerald-400', badge: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' };
   };
 
   const classification = getBaselineClassification(percentage);
 
-  // Simulation handler (Simular Preenchimento IA)
-  const handleSimulate = () => {
-    // 1. Realistic baseline answers showing clinical deficit (realistic starting point)
-    const simulatedBaseline: Record<string, number> = {
-      q1: 2,
-      q2: 2,
-      q3: 3,
-      q4: 2,
-    };
-    setBaselineAnswers(simulatedBaseline);
-    const nowStr = new Date().toLocaleString('pt-BR');
-    setBaselineSavedAt(nowStr);
+  const refinementTotal = manual?.refinementChecklist.length || 0;
+  const refinementCount = Object.values(refinementChecked).filter(Boolean).length;
+  const refinementPct = refinementTotal > 0 ? Math.round((refinementCount / refinementTotal) * 100) : 0;
 
-    // 2. Interactive tool fields simulation
+  // Simulate full 6-stage PDP Ecosystem
+  const handleSimulate = () => {
+    const nowStr = new Date().toLocaleString('pt-BR');
+    setSelectedValues((manual?.behavioralValues || []).slice(0, 3).map(v => v.name));
+    setMotivationContract(
+      `Comprometo-me a desenvolver ${config.name} com autorresponsabilidade, substituindo padrões automáticos de esquiva/punição por práticas deliberadas diárias alinhadas às minhas 6D's.`
+    );
+
+    const simulatedBaseline: Record<string, number> = { q1: 2, q2: 2, q3: 3, q4: 2 };
+    setBaselineAnswers(simulatedBaseline);
+    setBaselineSavedAt(nowStr);
+    setFourLevels({
+      level1Topography: `Pensamento automático recorrente: "${config.cognitiveHierarchy.automaticThought}". Tensão corporal em ombros/peito e tendência à resposta ${config.rolePlayScenarios[0]?.dysfunctionalType.toLowerCase() || 'evitativa'}.`,
+      level2Antecedents: `Situações de cobrança, exposição avaliativa ou conflito interpessoal sob privação de descanso e necessidade frustrada de reconhecimento/autonomia.`,
+      level3Consequences: `Curto prazo: alívio imediato da tensão (R-). Longo prazo: armadilha de reforço com queda de autoeficácia, sobrecarga e prejuízo nas dimensões DP/DI/DO.`,
+      level4History: `Histórico ontogenético e sociogenético marcado por regras rígidas de perfeccionismo e pouca modelagem de ${config.name} na família de origem.`
+    });
+
+    setCustomRestructuring([
+      {
+        limiting: config.cognitiveHierarchy.intermediateRule,
+        healthy: config.cognitiveHierarchy.healthyAdultReframing
+      }
+    ]);
+    setMentorshipModels(`Observar colegas/mentores com alta maestria em ${config.name}, anotando postura não-verbal, escolhas verbais e gestão de limites.`);
+
+    const simFichas: Record<string, { answer: string; completed: boolean }> = {};
+    (manual?.manualFichas || []).forEach((f, idx) => {
+      simFichas[f.code] = {
+        completed: idx < 2,
+        answer: idx < 2
+          ? `Ficha ${f.code} aplicada em sessão: paciente identificou claramente os gatilhos e formulou resposta funcional alinhada aos valores da habilidade.`
+          : ''
+      };
+    });
+    setFichaResponses(simFichas);
+
+    const simImmersion: Record<string, boolean> = {};
+    (manual?.immersionSources || []).forEach((s, idx) => {
+      simImmersion[s.title] = idx === 0;
+    });
+    setImmersionDone(simImmersion);
+
     if (config.interactiveToolType === 'evidence_matrix') {
       setThoughtInput(config.cognitiveHierarchy.automaticThought);
-      setEvFor('O coordenador fez uma expressão séria na última reunião e meu relatório teve 1 erro de digitação.');
-      setEvAgainst('Tenho 3 anos de casa com 95% de avaliações excelentes e nunca recebi nenhuma advertência formal.');
+      setEvFor('Houve uma cobrança pontual na última reunião.');
+      setEvAgainst('Histórico consistente de entregas de qualidade e avaliações positivas nos últimos 2 anos.');
       setAltThought(config.cognitiveHierarchy.healthyAdultReframing);
     } else if (config.interactiveToolType === 'assertive_shield') {
-      setRefusalReason('Colega pediu para eu cobrir o plantão dele no domingo sem aviso prévio');
-      setGeneratedRefusal('Compreendo que você precise de folga, mas já tenho compromissos pessoais inadiáveis e não poderei assumir. Sugiro que alinhe com a coordenação.');
+      setRefusalReason('Pedido de última hora fora do horário acordado');
+      setGeneratedRefusal('Compreendo a urgência, mas minha agenda hoje já está fechada com prioridades pessoais. Posso avaliar apenas na segunda-feira.');
     } else if (config.interactiveToolType === 'savoring_scheduler') {
-      setSavoringActivity('Tomar uma xícara de café especial na varanda ao nascer do sol por 10 minutos');
-      setSavoringSenses('Aroma cítrico dos grãos moídos, calor da caneca de cerâmica nas mãos, brisa fresca matinal e silêncio relaxante.');
+      setSavoringActivity('Café sem telas na varanda por 10 minutos observando a manhã');
+      setSavoringSenses('Aroma do café, calor da caneca, ar fresco e desaceleração respiratória.');
     }
 
-    // 3. Role-play in-session reflection simulation
     setRolePlayFeedbackNotes(
-      `Ensaio Comportamental (Tier 1): Paciente treinou postura ereta e contato visual. Inicialmente titubeou no final da frase ("...se não for atrapalhar"), mas na 2ª tentativa sustentou a Tríade Assertiva com voz audível, justificativa racional sucinta e encaminhamento prático sem pedir desculpas desnecessárias. Reforçado o princípio libertador do "Direito de Ser Falível".`
+      `Ensaio Comportamental (Tier 1): Paciente treinou postura não-verbal estável e Estrutura Verbal Tripla. Na 2ª repetição manteve tom sereno e sustentou o comportamento-alvo sem justificativas defensivas.`
     );
     setRolePlayDifficulty(3);
+    setExposureStatus({ 1: 'conquistado', 2: 'em_treino', 3: 'nao_iniciado', 4: 'nao_iniciado' });
 
-    // 4. Exposure status simulation
-    const simExposure: Record<number, 'nao_iniciado' | 'em_treino' | 'conquistado'> = {
-      1: 'conquistado',
-      2: 'em_treino',
-      3: 'nao_iniciado',
-      4: 'nao_iniciado',
-    };
-    setExposureStatus(simExposure);
+    const simLogs: PracticeLogItem[] = [
+      {
+        id: `log-sim-1-${Date.now()}`,
+        date: new Date().toLocaleDateString('pt-BR'),
+        exerciseTitle: `Reversão (Role-Play): ${config.rolePlayScenarios[0]?.title || 'Ensaio Comportamental'}`,
+        difficulty: 3,
+        notes: 'Ensaio realizado em consultório com boa assimilação da postura corporal e princípio libertador.'
+      },
+      {
+        id: `log-sim-2-${Date.now()}`,
+        date: new Date(Date.now() - 86400000 * 2).toLocaleDateString('pt-BR'),
+        exerciseTitle: `Exposição Nível 1: ${config.exposureHierarchy[0]?.title || 'Exposição Graduada'}`,
+        difficulty: 2,
+        notes: 'Tarefa cumprida no ambiente natural; SUDS reduziu de 5 para 2 após execução.'
+      }
+    ];
+    setLogs(simLogs);
+    setRefinementChecked({ 0: true, 1: true, 2: false, 3: false, 4: false });
+    setExternalFeedback('Pessoa de confiança relatou melhora visível na clareza e calma durante conversas desafiadoras nesta semana.');
 
-    // 5. Add simulated practice logs
-    const simLog1: PracticeLogItem = {
-      id: `log-sim-1-${Date.now()}`,
-      date: new Date().toLocaleDateString('pt-BR'),
-      exerciseTitle: `Ensaio Role-Play em Consultório: ${config.rolePlayScenarios[0]?.title || 'Ensaio Comportamental'}`,
-      difficulty: 3,
-      notes: `Treino de role-play de 4ª geração realizado em sessão. Treinada postura não-verbal (ombros alinhados, contato visual) e estrutura verbal tripla. Paciente relatou alívio ao perceber que o "não" pode ser elegante e calmo.`,
-    };
-    const simLog2: PracticeLogItem = {
-      id: `log-sim-2-${Date.now()}`,
-      date: new Date(Date.now() - 86400000 * 2).toLocaleDateString('pt-BR'),
-      exerciseTitle: `Exposição Nível 1: ${config.exposureHierarchy[0]?.title || 'Exposição Comportamental Graduada'}`,
-      difficulty: 2,
-      notes: `Executada tarefa de exposição na vida real (SUDS inicial 5, decaindo para 2 após a ação). Paciente relatou vitória ao sustentar o comportamento-alvo sem autocrítica.`,
-    };
-
-    const updatedLogs = [simLog1, simLog2, ...logs];
-    setLogs(updatedLogs);
-    if (selectedPatientId) {
-      persistPatientHpData(simulatedBaseline, updatedLogs, nowStr, simExposure);
-    }
-
-    // 6. Switch to lab tab and show toast
-    setActiveTab('lab');
-    setLabSubTab('roleplay');
-    toast.success(`Simulação clínica concluída! Laboratório e dados de ${config.name} preenchidos.`);
+    toast.success(`Simulação completa das 6 Etapas do PDP preenchida para ${config.name}!`);
   };
 
-  // Save Baseline
-  const handleSaveBaseline = () => {
-    const nowStr = new Date().toLocaleString('pt-BR');
-    setBaselineSavedAt(nowStr);
-    persistPatientHpData(baselineAnswers, logs, nowStr);
-    toast.success('Avaliação de Linha de Base salva com sucesso!');
+  // Clear Simulation / Reset HP Ecosystem
+  const handleClearSimulation = () => {
+    resetLocalState();
+    if (selectedPatientId) {
+      localStorage.removeItem(getStorageKey(selectedPatientId));
+      localStorage.removeItem(getLegacyStorageKey(selectedPatientId));
+    }
+    setAutoSavedAt(null);
+    toast.success(`Simulação e rascunho de ${config.name} limpos com sucesso.`);
+  };
+
+  // Print Ecosystem Report
+  const handlePrintReport = () => {
+    const html = buildHpEcosystemPrintHtml({
+      config,
+      manual,
+      patientName: selectedPatient?.nome || 'Paciente',
+      baselinePercentage: percentage,
+      baselineScore: totalScore,
+      baselineMax: maxPossible,
+      baselineLabel: classification.label,
+      selectedValues,
+      motivationContract,
+      fourLevels,
+      customRestructuring,
+      mentorshipModels,
+      fichaResponses,
+      immersionDone,
+      rolePlayTier: selectedRolePlayTier,
+      rolePlayNotes: rolePlayFeedbackNotes,
+      rolePlayDifficulty,
+      exposureStatus,
+      refinementChecked,
+      externalFeedback,
+      aiResponse,
+      logs
+    });
+
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.write(html);
+      win.document.close();
+      setTimeout(() => win.print(), 350);
+    } else {
+      toast.error('Pop-up bloqueado pelo navegador. Permita pop-ups para imprimir o relatório.');
+    }
   };
 
   // Add Practice Log
@@ -309,14 +465,11 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
       notes: newLogNotes,
       difficulty: newLogDifficulty
     };
-    const updated = [item, ...logs];
-    setLogs(updated);
+    setLogs(prev => [item, ...prev]);
     setNewLogNotes('');
-    persistPatientHpData(baselineAnswers, updated, baselineSavedAt);
-    toast.success('Treino prático registrado com sucesso!');
+    toast.success('Treino prático registrado no histórico!');
   };
 
-  // Save In-Session Role-play to Log
   const handleSaveRolePlayRehearsal = () => {
     if (!rolePlayFeedbackNotes.trim()) {
       toast.error('Digite as anotações do ensaio de role-play antes de salvar.');
@@ -326,14 +479,12 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
     const item: PracticeLogItem = {
       id: `roleplay_${Date.now()}`,
       date: new Date().toLocaleDateString('pt-BR'),
-      exerciseTitle: `Ensaio Comportamental (Tier ${selectedRolePlayTier}): ${currentScenario.title}`,
+      exerciseTitle: `Reversão / Role-Play (Tier ${selectedRolePlayTier}): ${currentScenario.title}`,
       notes: rolePlayFeedbackNotes,
       difficulty: rolePlayDifficulty
     };
-    const updated = [item, ...logs];
-    setLogs(updated);
-    persistPatientHpData(baselineAnswers, updated, baselineSavedAt);
-    toast.success('Ensaio de Role-Play registrado com sucesso no histórico!');
+    setLogs(prev => [item, ...prev]);
+    toast.success('Ensaio de Role-Play registrado no histórico!');
   };
 
   // Save to Medical Record (Prontuário)
@@ -350,27 +501,43 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
         return;
       }
 
+      const fichasDone = Object.entries(fichaResponses)
+        .filter(([, v]) => v.completed || v.answer.trim())
+        .map(([code, v]) => `- [${v.completed ? 'Concluída' : 'Em andamento'}] ${code}: ${v.answer || 'Aplicada em sessão'}`)
+        .join('\n');
+
       const evolucaoTexto = `
-[TREINAMENTO DE HABILIDADES PSICOLÓGICAS (THP - TCC 4ª GERAÇÃO)]
-Habilidade Foco: ${config.shortTitle} (HP #${config.number})
-Data do Treino: ${new Date().toLocaleDateString('pt-BR')}
+[ECOSSISTEMA DE TREINAMENTO DE HABILIDADE PSICOLÓGICA (THP — PROTOCOLO PDP 6 ETAPAS)]
+Habilidade Foco: ${config.shortTitle} (${manual ? `Habilidade ${manual.classification}` : `HP #${config.number}`})
+Dimensões 6D: ${manual?.linkedDimensions.join(', ') || 'Transversal'}
+Data: ${new Date().toLocaleDateString('pt-BR')}
 
-LINHA DE BASE (BASELINE):
-Pontuação: ${percentage}% (${totalScore}/${maxPossible} pts) - ${classification.label}
+1. MOTIVAÇÃO & VALORES:
+Valores Prioritários: ${selectedValues.length > 0 ? selectedValues.join(', ') : 'Não selecionados'}
+Contrato de Autorresponsabilidade: ${motivationContract || 'Em construção'}
 
-PREMISSA LIBERTADORA:
-"${config.corePremise}"
+2. AUTOCONHECIMENTO (BASELINE & 4 NÍVEIS):
+Baseline: ${percentage}% (${totalScore}/${maxPossible} pts) — ${classification.label}
+- 1º Nível (Topografia): ${fourLevels.level1Topography || 'Não registrado'}
+- 2º Nível (Antecedentes/Necessidades): ${fourLevels.level2Antecedents || 'Não registrado'}
+- 3º Nível (Consequências/Armadilhas): ${fourLevels.level3Consequences || 'Não registrado'}
+- 4º Nível (Histórico Formativo): ${fourLevels.level4History || 'Não registrado'}
 
-ENSAIO COMPORTAMENTAL / ROLE-PLAY REALIZADO:
-Cenário Ativo: Tier ${selectedRolePlayTier} (${config.rolePlayScenarios.find(s => s.tier === selectedRolePlayTier)?.title || 'Ensaio Clínico'})
-Observações do Treinamento: ${rolePlayFeedbackNotes || 'Ensaio da Tríade Assertiva executado em sessão.'}
-Dificuldade Percebida: ${rolePlayDifficulty}/5
+3. REESTRUTURAÇÃO & MENTORIAÇÃO:
+Modelos/Mentores: ${mentorshipModels || 'Não registrado'}
+Reestruturações Personalizadas: ${customRestructuring.length > 0 ? customRestructuring.map(r => `"${r.limiting}" -> "${r.healthy}"`).join(' | ') : 'Tabela base do manual trabalhada'}
 
-PROGRESSO NA HIERARQUIA DE EXPOSIÇÃO:
-${config.exposureHierarchy.map(e => `- Nível ${e.level} (SUDS ${e.suds}): ${e.title} -> Status: ${exposureStatus[e.level] || 'nao_iniciado'}`).join('\n')}
+4. IMERSÃO & FICHAS OFICIAIS:
+${fichasDone || 'Nenhuma ficha preenchida nesta sessão.'}
 
-REGISTROS DE TREINO INTERSESSÃO / CONSULTÓRIO:
-${logs.length > 0 ? logs.slice(0, 3).map(l => `- [${l.date}] ${l.exerciseTitle} (Dificuldade ${l.difficulty}/5): ${l.notes}`).join('\n') : 'Treino inaugural realizado em sessão.'}
+5. REVERSÃO (ROLE-PLAY & EXPOSIÇÃO):
+Ensaio (Tier ${selectedRolePlayTier}, Dificuldade ${rolePlayDifficulty}/5): ${rolePlayFeedbackNotes || 'Não registrado'}
+Exposição Graduada:
+${config.exposureHierarchy.map(e => `- Nível ${e.level} (SUDS ${e.suds}): ${e.title} -> ${exposureStatus[e.level] || 'nao_iniciado'}`).join('\n')}
+
+6. REFINAMENTO & MAESTRIA:
+Checklist de Maestria: ${refinementCount}/${refinementTotal} (${refinementPct}%)
+Feedback Extraconsultório: ${externalFeedback || 'Não registrado'}
       `.trim();
 
       const novaEvolucao = {
@@ -378,8 +545,8 @@ ${logs.length > 0 ? logs.slice(0, 3).map(l => `- [${l.date}] ${l.exerciseTitle} 
         data: new Date().toISOString(),
         tipo: 'evolucao' as const,
         conteudo: evolucaoTexto,
-        titulo: `THP: ${config.shortTitle}`,
-        tags: ['THP', 'Treinamento de Habilidades', config.shortTitle]
+        titulo: `Ecossistema THP: ${config.shortTitle}`,
+        tags: ['THP', 'Ecossistema HP', 'PDP 6 Etapas', config.shortTitle]
       };
 
       const evolucoesAtuais = activePatient.evolucoes || [];
@@ -388,7 +555,7 @@ ${logs.length > 0 ? logs.slice(0, 3).map(l => `- [${l.date}] ${l.exerciseTitle} 
         updatedAt: new Date().toISOString()
       });
 
-      toast.success('Evolução do Treino de HP registrada com sucesso no Prontuário!');
+      toast.success('Evolução completa do Ecossistema HP salva no Prontuário!');
     } catch (e: any) {
       console.error('Erro ao salvar no prontuário:', e);
       toast.error('Falha ao salvar no prontuário: ' + (e.message || e));
@@ -396,17 +563,26 @@ ${logs.length > 0 ? logs.slice(0, 3).map(l => `- [${l.date}] ${l.exerciseTitle} 
   };
 
   // AI Coach trigger
-  const handleTriggerAiCoach = async (mode: 'feedback' | 'simulation' | 'coping_card') => {
+  const handleTriggerAiCoach = async (mode: 'feedback' | 'simulation' | 'coping_card' | 'ecosystem_report') => {
     setAiMode(mode);
     setAiLoading(true);
     try {
-      const exerciseTitle = newLogExercise || config.deliberateExercises[0].title;
+      const exerciseTitle = newLogExercise || config.deliberateExercises[0]?.title || config.name;
       const context = `
 Paciente: ${selectedPatient?.nome || 'Paciente'}
-Baseline da HP: ${percentage}% (${classification.label})
-Últimas anotações do paciente: "${newLogNotes || (logs[0]?.notes ?? 'Treino inicial da habilidade')}"
-Ferramenta interativa: ${config.name}
-      `;
+Baseline da HP: ${percentage}% (${classification.label}) | Maestria Refinamento: ${refinementPct}% (${refinementCount}/${refinementTotal})
+Valores Prioritários: ${selectedValues.join(', ') || 'Não selecionados'}
+Compromisso Motivacional: ${motivationContract || 'Não registrado'}
+4 Níveis de Autoconhecimento:
+- 1º Topografia: ${fourLevels.level1Topography || 'Não registrado'}
+- 2º Antecedentes/Necessidades: ${fourLevels.level2Antecedents || 'Não registrado'}
+- 3º Consequências/Armadilhas: ${fourLevels.level3Consequences || 'Não registrado'}
+- 4º Histórico Formativo: ${fourLevels.level4History || 'Não registrado'}
+Role-Play (Tier ${selectedRolePlayTier}, Dificuldade ${rolePlayDifficulty}/5): ${rolePlayFeedbackNotes || 'Não registrado'}
+Exposição: ${config.exposureHierarchy.map(e => `N${e.level}:${exposureStatus[e.level] || 'nao_iniciado'}`).join(', ')}
+Feedback Extraconsultório: ${externalFeedback || 'Não registrado'}
+Último Registro Prático: "${newLogNotes || (logs[0]?.notes ?? 'Treino inicial da habilidade')}"
+      `.trim();
 
       const res = await generateHpTrainingFeedback({
         hpId: config.id,
@@ -418,7 +594,7 @@ Ferramenta interativa: ${config.name}
       });
 
       setAiResponse(res);
-      toast.success('Supervisão clínica gerada com sucesso!');
+      toast.success('Análise do Supervisor IA gerada com sucesso!');
     } catch (err: any) {
       console.error('Erro ao gerar supervisão de HP:', err);
       toast.error('Erro na IA: ' + (err.message || err));
@@ -432,26 +608,14 @@ Ferramenta interativa: ${config.name}
     let timer: NodeJS.Timeout;
     if (breathActive) {
       if (breathPhase === 'inhale') {
-        if (breathSeconds > 1) {
-          timer = setTimeout(() => setBreathSeconds(s => s - 1), 1000);
-        } else {
-          setBreathPhase('hold');
-          setBreathSeconds(7);
-        }
+        if (breathSeconds > 1) timer = setTimeout(() => setBreathSeconds(s => s - 1), 1000);
+        else { setBreathPhase('hold'); setBreathSeconds(7); }
       } else if (breathPhase === 'hold') {
-        if (breathSeconds > 1) {
-          timer = setTimeout(() => setBreathSeconds(s => s - 1), 1000);
-        } else {
-          setBreathPhase('exhale');
-          setBreathSeconds(8);
-        }
+        if (breathSeconds > 1) timer = setTimeout(() => setBreathSeconds(s => s - 1), 1000);
+        else { setBreathPhase('exhale'); setBreathSeconds(8); }
       } else if (breathPhase === 'exhale') {
-        if (breathSeconds > 1) {
-          timer = setTimeout(() => setBreathSeconds(s => s - 1), 1000);
-        } else {
-          setBreathPhase('inhale');
-          setBreathSeconds(4);
-        }
+        if (breathSeconds > 1) timer = setTimeout(() => setBreathSeconds(s => s - 1), 1000);
+        else { setBreathPhase('inhale'); setBreathSeconds(4); }
       }
     }
     return () => clearTimeout(timer);
@@ -464,35 +628,48 @@ Ferramenta interativa: ${config.name}
       timer = setTimeout(() => setUrgeTimeLeft(t => t - 1), 1000);
     } else if (urgeActive && urgeTimeLeft === 0) {
       setUrgeActive(false);
-      toast.success('🎉 Onda do impulso superada com sucesso! Parabéns pelo autocontrole.');
+      toast.success('Onda do impulso superada com sucesso! Parabéns pelo autocontrole.');
     }
     return () => clearTimeout(timer);
   }, [urgeActive, urgeTimeLeft]);
 
-  // Current active roleplay scenario
   const currentScenario = config.rolePlayScenarios.find(s => s.tier === selectedRolePlayTier) || config.rolePlayScenarios[0];
+  const currentStageMeta = PDP_STAGES.find(s => s.id === activeTab) || PDP_STAGES[0];
+
+  const toggleValue = (valName: string) => {
+    setSelectedValues(prev => prev.includes(valName) ? prev.filter(v => v !== valName) : [...prev, valName]);
+  };
 
   return (
     <div className="flex flex-col h-full bg-[#0d1117] text-text-main font-sans select-none overflow-hidden border border-white/[0.08] rounded-xl shadow-2xl">
-      {/* Top Bar with HP Identity, Patient Selector and Action Buttons */}
+      {/* TOP BAR */}
       <div className={`p-4 bg-gradient-to-r ${config.gradient} border-b ${config.borderColor} flex flex-wrap items-center justify-between gap-3 shrink-0`}>
         <div className="flex items-center gap-3">
           <div className={`w-11 h-11 rounded-xl flex items-center justify-center border shadow-lg ${config.badgeColor}`}>
             <IconComponent className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${config.badgeColor}`}>
-                HP #${config.number}
+                HP #{config.number} • Ecossistema PDP
               </span>
-              <h2 className="text-base font-bold text-white tracking-wide">{config.name}</h2>
+              {manual && (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-text-muted">
+                  {manual.classification} • {manual.linkedDimensions[0]}
+                </span>
+              )}
+              {autoSavedAt && (
+                <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                  Auto-salvo {autoSavedAt}
+                </span>
+              )}
             </div>
-            <p className="text-xs text-text-muted mt-0.5 max-w-xl truncate">{config.definition}</p>
+            <h2 className="text-base font-bold text-white tracking-wide mt-0.5">{config.name}</h2>
           </div>
         </div>
 
-        {/* Patient Selection & Action Buttons */}
-        <div className="flex items-center gap-2.5">
+        {/* Controls */}
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5">
             <User className="w-3.5 h-3.5 text-text-muted" />
             <select
@@ -502,36 +679,51 @@ Ferramenta interativa: ${config.name}
             >
               <option value="" disabled className="bg-surface-dark">Selecione o paciente...</option>
               {patients.map(p => (
-                <option key={p.id} value={p.id} className="bg-surface-dark">
-                  {p.nome}
-                </option>
+                <option key={p.id} value={p.id} className="bg-surface-dark">{p.nome}</option>
               ))}
             </select>
           </div>
 
-          {/* SIMULATE BUTTON */}
           <button
             onClick={handleSimulate}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold transition-all shadow-sm active:scale-95"
-            title="Preenche simulação de treinamento e laboratório com dados clínicos de teste"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold transition-all cursor-pointer"
+            title="Simular preenchimento completo das 6 Etapas do PDP"
           >
             <Zap className="w-3.5 h-3.5 text-amber-400" />
-            <span>Simular Treino</span>
+            <span>Simular</span>
+          </button>
+
+          <button
+            onClick={handleClearSimulation}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-all cursor-pointer"
+            title="Limpar simulação e resetar campos desta habilidade"
+          >
+            <Eraser className="w-3.5 h-3.5" />
+            <span>Limpar Simulação</span>
           </button>
 
           <button
             onClick={handleSaveToProntuario}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10b981]/20 hover:bg-[#10b981]/30 text-[#10b981] border border-[#10b981]/40 text-xs font-semibold transition-all shadow-sm active:scale-95"
-            title="Salva os dados do treino como evolução clínica no prontuário"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#10b981]/20 hover:bg-[#10b981]/30 text-[#10b981] border border-[#10b981]/40 text-xs font-semibold transition-all cursor-pointer"
+            title="Salvar evolução estruturada no Prontuário"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>Salvar no Prontuário</span>
+            <span>Salvar</span>
+          </button>
+
+          <button
+            onClick={handlePrintReport}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-semibold transition-all cursor-pointer"
+            title="Gerar e imprimir relatório completo do Ecossistema HP"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Imprimir</span>
           </button>
 
           {onClose && (
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-text-muted hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-text-muted hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               title="Fechar janela"
             >
               <X className="w-4 h-4" />
@@ -540,104 +732,121 @@ Ferramenta interativa: ${config.name}
         </div>
       </div>
 
-      {/* Main Tabs Navigation */}
-      <div className="flex items-center border-b border-white/[0.06] bg-black/20 px-4 shrink-0 overflow-x-auto gap-1">
-        <button
-          onClick={() => setActiveTab('psychoed')}
-          className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-            activeTab === 'psychoed'
-              ? 'border-white text-white'
-              : 'border-transparent text-text-muted hover:text-text-main'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>1. Psicoeducação</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('baseline')}
-          className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-            activeTab === 'baseline'
-              ? 'border-white text-white'
-              : 'border-transparent text-text-muted hover:text-text-main'
-          }`}
-        >
-          <Activity className="w-3.5 h-3.5" />
-          <span>2. Autoavaliação (Baseline)</span>
-          {percentage > 0 && (
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-full border ${classification.badge}`}>
-              {percentage}%
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('lab')}
-          className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-            activeTab === 'lab'
-              ? 'border-white text-white'
-              : 'border-transparent text-text-muted hover:text-text-main'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5 text-amber-400" />
-          <span>3. Laboratório Prático (Enriquecido)</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('coach')}
-          className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-            activeTab === 'coach'
-              ? 'border-white text-white'
-              : 'border-transparent text-text-muted hover:text-text-main'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-          <span>4. Supervisor IA</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-            activeTab === 'history'
-              ? 'border-white text-white'
-              : 'border-transparent text-text-muted hover:text-text-main'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>5. Histórico ({logs.length})</span>
-        </button>
+      {/* 6-STAGE PDP NAVIGATION STEPPER */}
+      <div className="flex items-center border-b border-white/[0.06] bg-black/25 px-4 shrink-0 overflow-x-auto gap-1">
+        {PDP_STAGES.map(stage => {
+          const isActive = activeTab === stage.id;
+          return (
+            <button
+              key={stage.id}
+              onClick={() => setActiveTab(stage.id)}
+              className={`flex items-center gap-2 px-3 py-2.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer ${
+                isActive ? 'border-cyan-400 text-white bg-white/[0.03]' : 'border-transparent text-text-muted hover:text-text-main'
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                isActive ? 'bg-cyan-500 text-black' : 'bg-white/10 text-text-muted'
+              }`}>
+                {stage.number}
+              </span>
+              <span>{stage.shortTitle.replace(/^\d+\.\s*/, '')}</span>
+              {stage.id === 'autoconhecimento' && percentage > 0 && (
+                <span className={`text-[10px] px-1.5 rounded-full border ${classification.badge}`}>{percentage}%</span>
+              )}
+              {stage.id === 'refinamento' && refinementTotal > 0 && (
+                <span className="text-[10px] px-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                  {refinementPct}%
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Main Tab Content Container */}
+      {/* Stage Objective Strip */}
+      <div className="px-5 py-2 bg-white/[0.015] border-b border-white/[0.05] flex items-center justify-between gap-4 shrink-0">
+        <div className="text-[11px] text-text-muted">
+          <strong className="text-cyan-400 uppercase tracking-wider mr-2">Etapa {currentStageMeta.number} PDP — {currentStageMeta.title}:</strong>
+          {currentStageMeta.objective}
+        </div>
+        <span className="text-[10px] font-mono text-text-dim hidden md:inline whitespace-nowrap">
+          FI = (10 HPs × 6D's) / 5P's
+        </span>
+      </div>
+
+      {/* MAIN CONTENT */}
       <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
-        {/* TAB 1: PSICOEDUCAÇÃO */}
-        {activeTab === 'psychoed' && (
-          <div className="max-w-4xl mx-auto space-y-6">
-            {/* Core Card with 4th Gen Premise */}
+
+        {/* ETAPA 1: MOTIVAÇÃO & PSICOEDUCAÇÃO */}
+        {activeTab === 'motivacao' && (
+          <div className="max-w-5xl mx-auto space-y-6">
             <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Definição Clínica e Objetivo</span>
-                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${config.badgeColor}`}>
-                  TCC 4ª Geração • THP
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Definição Clínica & Alvo no Sistema THP</span>
+                <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${config.badgeColor}`}>
+                  Poubel & Rodrigues • TCC 4ª Geração
                 </span>
               </div>
               <p className="text-sm leading-relaxed text-text-main font-medium">{config.definition}</p>
-              
-              <div className="p-3 bg-white/[0.02] rounded-lg border border-white/[0.05] text-xs space-y-1">
-                <strong className="text-white">Alvo Terapêutico:</strong> {config.objective}
+              <div className="p-3 bg-white/[0.02] rounded-lg border border-white/[0.05] text-xs">
+                <strong className="text-white">Objetivo Terapêutico:</strong> {config.objective}
               </div>
-
-              {/* Liberating Premise Highlight */}
               <div className="p-3.5 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent rounded-lg border border-amber-500/30 flex items-start gap-3">
                 <Shield className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-                <div className="space-y-0.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Princípio Filosófico Libertador (4ª Geração)</div>
-                  <div className="text-xs text-text-main font-medium">"{config.corePremise}"</div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Princípio Filosófico Libertador</div>
+                  <div className="text-xs text-text-main font-medium mt-0.5">"{config.corePremise}"</div>
                 </div>
               </div>
             </div>
 
-            {/* Schemas Combated & Neurobiology */}
+            {/* Valores Comportamentais do Manual (Quadro Único Clicável) */}
+            {manual && (
+              <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                    <Compass className="w-4 h-4" />
+                    <span>Valores Comportamentais da Habilidade (Clique para priorizar com o paciente)</span>
+                  </h4>
+                  <span className="text-[11px] text-text-muted">{selectedValues.length} selecionado(s)</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {manual.behavioralValues.map(val => {
+                    const active = selectedValues.includes(val.name);
+                    return (
+                      <button
+                        key={val.name}
+                        type="button"
+                        onClick={() => toggleValue(val.name)}
+                        className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                          active
+                            ? 'bg-cyan-500/15 border-cyan-400 text-white shadow-sm'
+                            : 'bg-black/30 border-white/10 text-text-muted hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white">{val.name}</span>
+                          {active && <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
+                        </div>
+                        <p className="text-[11px] text-text-muted mt-1 leading-snug">{val.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+                {manual.keyManualConcepts.length > 0 && (
+                  <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-text-dim mr-1">Conceitos Nucleares do Manual:</span>
+                    {manual.keyManualConcepts.map((c, idx) => (
+                      <span key={idx} className="text-[10px] px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-text-main">
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* EIDs & Neurobiologia */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
@@ -652,7 +861,6 @@ Ferramenta interativa: ${config.name}
                   ))}
                 </div>
               </div>
-
               <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
                   <Brain className="w-3.5 h-3.5" />
@@ -662,32 +870,31 @@ Ferramenta interativa: ${config.name}
               </div>
             </div>
 
-            {/* Signs of Deficit vs Benefits */}
+            {/* Sinais de Déficit vs Benefícios */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-rose-500/[0.02] border border-rose-500/20 space-y-3">
+              <div className="p-4 rounded-xl bg-rose-500/[0.02] border border-rose-500/20 space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>Sinais Clínicos de Déficit no Cotidiano</span>
+                  <span>Sinais Clínicos de Déficit</span>
                 </h4>
-                <ul className="space-y-2">
+                <ul className="space-y-1.5">
                   {config.deficitSigns.map((sign, idx) => (
                     <li key={idx} className="text-xs text-text-muted flex items-start gap-2">
-                      <span className="text-rose-400 font-bold shrink-0">•</span>
+                      <span className="text-rose-400 font-bold">•</span>
                       <span>{sign}</span>
                     </li>
                   ))}
                 </ul>
               </div>
-
-              <div className="p-4 rounded-xl bg-emerald-500/[0.02] border border-emerald-500/20 space-y-3">
+              <div className="p-4 rounded-xl bg-emerald-500/[0.02] border border-emerald-500/20 space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Benefícios da Maestria Comportamental</span>
+                  <span>Benefícios da Maestria</span>
                 </h4>
-                <ul className="space-y-2">
+                <ul className="space-y-1.5">
                   {config.masteryBenefits.map((benefit, idx) => (
                     <li key={idx} className="text-xs text-text-muted flex items-start gap-2">
-                      <span className="text-emerald-400 font-bold shrink-0">•</span>
+                      <span className="text-emerald-400 font-bold">•</span>
                       <span>{benefit}</span>
                     </li>
                   ))}
@@ -695,14 +902,278 @@ Ferramenta interativa: ${config.name}
               </div>
             </div>
 
-            {/* Power Phrases Preview */}
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
+            {/* Contrato de Motivação & Autorresponsabilidade */}
+            <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-emerald-400 block">
+                Contrato de Motivação & Autorresponsabilidade (Etapa 1 PDP)
+              </label>
+              <textarea
+                value={motivationContract}
+                onChange={(e) => setMotivationContract(e.target.value)}
+                rows={3}
+                placeholder="Por que desenvolver esta habilidade agora? Quais ganhos nas 6D's e 5P's o paciente busca alcançar?"
+                className="w-full p-3 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-400 resize-none"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setActiveTab('autoconhecimento')}
+                className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                <span>Avançar para Etapa 2: Autoconhecimento & 4 Níveis</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ETAPA 2: AUTOCONHECIMENTO (BASELINE + 4 NÍVEIS) */}
+        {activeTab === 'autoconhecimento' && (
+          <div className="max-w-5xl mx-auto space-y-6">
+            {/* Baseline Score Card */}
+            <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-bold text-white">Escala Diagnóstica de Linha de Base (Baseline)</h3>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    Avalie a frequência atual dos comportamentos-alvo (1 = Nunca a 5 = Sempre).
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="text-right">
+                    <div className="text-xl font-black text-white font-mono">{percentage}%</div>
+                    <div className="text-[10px] text-text-muted">{totalScore} de {maxPossible} pts</div>
+                  </div>
+                  <div className={`px-3 py-1 rounded-lg border text-xs font-bold ${classification.badge}`}>
+                    {classification.label}
+                  </div>
+                </div>
+              </div>
+
+              <div className="w-full bg-white/5 rounded-full h-2 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    percentage < 45 ? 'bg-rose-500' : percentage <= 70 ? 'bg-amber-500' : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${percentage}%` }}
+                />
+              </div>
+
+              <div className="space-y-3">
+                {config.baselineQuestions.map((q, idx) => {
+                  const currentVal = baselineAnswers[q.id] || 1;
+                  const labels = ['Nunca', 'Raramente', 'Às vezes', 'Frequentemente', 'Sempre'];
+                  return (
+                    <div key={q.id} className="p-3.5 rounded-xl bg-black/30 border border-white/[0.06] space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-xs text-text-main font-medium">
+                          <strong className="text-cyan-400 mr-1.5">{idx + 1}.</strong>
+                          {q.statement}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-white bg-white/10 px-2 py-0.5 rounded shrink-0">
+                          {currentVal} / 5
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-2">
+                        {[1, 2, 3, 4, 5].map(val => (
+                          <button
+                            key={val}
+                            onClick={() => {
+                              setBaselineAnswers(prev => ({ ...prev, [q.id]: val }));
+                              setBaselineSavedAt(new Date().toLocaleString('pt-BR'));
+                            }}
+                            className={`py-1.5 px-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer flex flex-col items-center ${
+                              currentVal === val
+                                ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300'
+                                : 'bg-white/[0.02] border-white/5 text-text-muted hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            <span className="font-mono text-sm leading-none">{val}</span>
+                            <span className="text-[9px] opacity-70 mt-0.5">{labels[val - 1]}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 4 Níveis de Autoconhecimento (Manual Contextual-Funcional & THP) */}
+            <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-cyan-400" />
+                  <span>Mapeamento nos 4 Níveis de Autoconhecimento (Poubel & Rodrigues)</span>
+                </h3>
+                <p className="text-xs text-text-muted mt-0.5">
+                  Formulação funcional do déficit em {config.name}: da topografia observável às contingências mantenedoras e história formativa.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+                    1º Nível — Topografia (Pensamentos, Emoções e Ações)
+                  </label>
+                  <textarea
+                    value={fourLevels.level1Topography}
+                    onChange={(e) => setFourLevels(p => ({ ...p, level1Topography: e.target.value }))}
+                    rows={3}
+                    placeholder="O que o paciente pensa, sente no corpo e faz quando a habilidade falha?"
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-sky-400 resize-none"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                    2º Nível — Contexto, Antecedentes & Necessidades
+                  </label>
+                  <textarea
+                    value={fourLevels.level2Antecedents}
+                    onChange={(e) => setFourLevels(p => ({ ...p, level2Antecedents: e.target.value }))}
+                    rows={3}
+                    placeholder="Quais gatilhos, operações estabelecedoras e necessidades emocionais frustradas antecedem o padrão?"
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-amber-400 resize-none"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-rose-400">
+                    3º Nível — Consequências Mantenedoras & Armadilhas de Reforço
+                  </label>
+                  <textarea
+                    value={fourLevels.level3Consequences}
+                    onChange={(e) => setFourLevels(p => ({ ...p, level3Consequences: e.target.value }))}
+                    rows={3}
+                    placeholder="Que alívio imediato (R-/R+) mantém o padrão e qual punição tardia ocorre nas 6D's?"
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-rose-400 resize-none"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-purple-400">
+                    4º Nível — Histórico Formativo (Filo / Onto / Sociogênese)
+                  </label>
+                  <textarea
+                    value={fourLevels.level4History}
+                    onChange={(e) => setFourLevels(p => ({ ...p, level4History: e.target.value }))}
+                    rows={3}
+                    placeholder="Como esse padrão foi modelado ou reforçado na história de vida e cultura do paciente?"
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-purple-400 resize-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setActiveTab('reestruturacao')}
+                className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                <span>Avançar para Etapa 3: Reestruturação & Mentoriação</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ETAPA 3: REESTRUTURAÇÃO & MENTORIAÇÃO */}
+        {activeTab === 'reestruturacao' && (
+          <div className="max-w-5xl mx-auto space-y-6">
+            {/* Tabela de Reestruturação Cognitiva do Manual */}
+            {manual && (
+              <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <TrendingDown className="w-4 h-4 text-rose-400" />
+                    <span>Tabela de Reestruturação Cognitiva Específica (Manual THP)</span>
+                  </h3>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    Confronto direto entre pensamentos limitantes típicos deste déficit e Raciocínio Realisticamente Otimista (RRO).
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  {manual.cognitiveRestructuringTable.map((row, idx) => (
+                    <div key={idx} className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-black/30 border border-white/[0.07]">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">Pensamento Limitante</span>
+                          {row.distortionTag && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 font-semibold">{row.distortionTag}</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-rose-200/90 italic">"{row.limitingThought}"</p>
+                      </div>
+                      <div className="space-y-1 border-t md:border-t-0 md:border-l border-white/10 pt-2 md:pt-0 md:pl-3">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Reestruturação RRO (Saudável)</span>
+                        <p className="text-xs text-emerald-200 font-medium">"{row.healthyReframing}"</p>
+                      </div>
+                    </div>
+                  ))}
+
+                  {customRestructuring.map((row, idx) => (
+                    <div key={`custom-${idx}`} className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-cyan-500/[0.04] border border-cyan-500/20 relative">
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">Pensamento do Paciente</span>
+                        <p className="text-xs text-rose-200 italic">"{row.limiting}"</p>
+                      </div>
+                      <div className="space-y-1 border-t md:border-t-0 md:border-l border-white/10 pt-2 md:pt-0 md:pl-3 pr-7">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">RRO Construído em Sessão</span>
+                        <p className="text-xs text-emerald-200 font-medium">"{row.healthy}"</p>
+                      </div>
+                      <button
+                        onClick={() => setCustomRestructuring(prev => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-3 right-3 text-text-muted hover:text-rose-400 cursor-pointer"
+                        title="Remover"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add custom restructuring */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 pt-2 border-t border-white/[0.06]">
+                  <input
+                    type="text"
+                    value={newLimiting}
+                    onChange={(e) => setNewLimiting(e.target.value)}
+                    placeholder="Novo pensamento limitante do paciente..."
+                    className="md:col-span-5 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-rose-400"
+                  />
+                  <input
+                    type="text"
+                    value={newHealthy}
+                    onChange={(e) => setNewHealthy(e.target.value)}
+                    placeholder="Nova resposta RRO / Adulto Saudável..."
+                    className="md:col-span-5 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!newLimiting.trim() || !newHealthy.trim()) {
+                        toast.error('Preencha o pensamento limitante e a resposta RRO.');
+                        return;
+                      }
+                      setCustomRestructuring(prev => [...prev, { limiting: newLimiting.trim(), healthy: newHealthy.trim() }]);
+                      setNewLimiting('');
+                      setNewHealthy('');
+                      toast.success('Reestruturação adicionada!');
+                    }}
+                    className="md:col-span-2 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Adicionar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Frases de Mentalidade Saudável & Cartões de Enfrentamento */}
+            <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Frases de Ancoragem e Cartões de Enfrentamento</span>
+                <span>Mentalidade Saudável & Cartões de Enfrentamento</span>
               </h4>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                {config.powerPhrases.map((phrase, idx) => (
+                {[...(manual?.healthyMindsetQuotes || []), ...config.powerPhrases].slice(0, 6).map((phrase, idx) => (
                   <div key={idx} className="p-3 rounded-lg bg-black/30 border border-white/10 text-xs text-text-muted flex flex-col justify-between">
                     <span className="italic leading-relaxed">"{phrase}"</span>
                     <button
@@ -710,7 +1181,7 @@ Ferramenta interativa: ${config.name}
                         navigator.clipboard.writeText(phrase);
                         toast.success('Frase copiada!');
                       }}
-                      className="mt-2 text-[10px] text-cyan-400 self-end hover:underline flex items-center gap-1"
+                      className="mt-2 text-[10px] text-cyan-400 self-end hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Copy className="w-3 h-3" /> Copiar
                     </button>
@@ -719,599 +1190,125 @@ Ferramenta interativa: ${config.name}
               </div>
             </div>
 
-            {/* Advance to Baseline Button */}
-            <div className="flex justify-end pt-2">
+            {/* Seta Descendente + Plano de Mentoriação */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-purple-400">Hierarquia Cognitiva (Seta Descendente)</h4>
+                <div className="text-xs space-y-2">
+                  <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20">
+                    <strong className="text-rose-300 block text-[10px] uppercase">Pensamento Automático</strong>
+                    "{config.cognitiveHierarchy.automaticThought}"
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                    <strong className="text-amber-300 block text-[10px] uppercase">Regra Intermediária</strong>
+                    "{config.cognitiveHierarchy.intermediateRule}"
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-purple-500/10 border border-purple-500/20">
+                    <strong className="text-purple-300 block text-[10px] uppercase">Crença Central</strong>
+                    "{config.cognitiveHierarchy.coreBelief}"
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                    <strong className="text-emerald-300 block text-[10px] uppercase">Adulto Saudável (Alvo)</strong>
+                    "{config.cognitiveHierarchy.healthyAdultReframing}"
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] flex flex-col justify-between space-y-3">
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400">Plano de Mentoriação & Modelos de Referência</h4>
+                  <p className="text-xs text-text-muted">
+                    Quem o paciente admira por demonstrar alta maestria em {config.name}? Que comportamentos observáveis dessa pessoa podem ser modelados?
+                  </p>
+                  <textarea
+                    value={mentorshipModels}
+                    onChange={(e) => setMentorshipModels(e.target.value)}
+                    rows={7}
+                    placeholder="Liste mentores, figuras públicas, colegas ou personagens e descreva o que observar e modelar..."
+                    className="w-full p-3 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-400 resize-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
               <button
-                onClick={() => setActiveTab('baseline')}
-                className="flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold transition-all"
+                onClick={() => setActiveTab('imersao')}
+                className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
               >
-                <span>Avançar para Autoavaliação (Baseline)</span>
+                <span>Avançar para Etapa 4: Imersão, Fichas & Instrumento</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* TAB 2: BASELINE SCALE */}
-        {activeTab === 'baseline' && (
-          <div className="max-w-3xl mx-auto space-y-6">
-            {/* Header with Score Overview */}
-            <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-bold text-white">Escala Diagnóstica de Linha de Base (Baseline)</h3>
-                <p className="text-xs text-text-muted mt-0.5">
-                  Responda conforme a frequência com que esses comportamentos ocorrem na vida cotidiana (1 = Nunca a 5 = Sempre).
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="text-right">
-                  <div className="text-xl font-black text-white font-mono">{percentage}%</div>
-                  <div className="text-[10px] text-text-muted">{totalScore} de {maxPossible} pts</div>
-                </div>
-                <div className={`px-3 py-1 rounded-lg border text-xs font-bold ${classification.badge}`}>
-                  {classification.label}
-                </div>
-              </div>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="w-full bg-white/5 rounded-full h-2 overflow-hidden border border-white/5">
-              <div
-                className={`h-full transition-all duration-500 ${
-                  percentage < 45 ? 'bg-rose-500' : percentage <= 70 ? 'bg-amber-500' : 'bg-emerald-500'
-                }`}
-                style={{ width: `${percentage}%` }}
-              />
-            </div>
-
-            {/* Questions List */}
-            <div className="space-y-3">
-              {config.baselineQuestions.map((q, idx) => {
-                const currentVal = baselineAnswers[q.id] || 1;
-                return (
-                  <div key={q.id} className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="text-xs text-text-main font-medium leading-relaxed">
-                        <strong className="text-cyan-400 mr-1.5">{idx + 1}.</strong>
-                        {q.statement}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-white bg-white/10 px-2 py-0.5 rounded">
-                        {currentVal} / 5
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-2 pt-1">
-                      {[1, 2, 3, 4, 5].map((val) => {
-                        const isSelected = currentVal === val;
-                        const labels = ['Nunca', 'Raramente', 'Às vezes', 'Frequentemente', 'Sempre'];
-                        return (
-                          <button
-                            key={val}
-                            onClick={() => {
-                              const updated = { ...baselineAnswers, [q.id]: val };
-                              setBaselineAnswers(updated);
-                            }}
-                            className={`py-2 px-1 rounded-lg text-xs font-semibold border transition-all text-center flex flex-col items-center justify-center gap-0.5 ${
-                              isSelected
-                                ? 'bg-cyan-500/20 border-cyan-500/60 text-cyan-300 shadow-sm'
-                                : 'bg-white/[0.02] border-white/5 text-text-muted hover:bg-white/[0.05] hover:text-white'
-                            }`}
-                          >
-                            <span className="font-mono text-sm leading-none">{val}</span>
-                            <span className="text-[9px] opacity-70 leading-none">{labels[val - 1]}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Save & Metadata Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <span className="text-xs text-text-muted">
-                {baselineSavedAt ? `Última atualização: ${baselineSavedAt}` : 'Não salvo nesta sessão'}
-              </span>
-
-              <button
-                onClick={handleSaveBaseline}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-all shadow-md active:scale-95"
-              >
-                <Save className="w-4 h-4" />
-                <span>Salvar Avaliação Baseline</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: LABORATÓRIO PRÁTICO ENRIQUECIDO (4ª GERAÇÃO) */}
-        {activeTab === 'lab' && (
-          <div className="max-w-4xl mx-auto space-y-6">
-            {/* Sub-Laboratory Navigation Bar */}
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                <button
-                  onClick={() => setLabSubTab('roleplay')}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    labSubTab === 'roleplay'
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                      : 'bg-white/[0.02] text-text-muted border border-white/[0.05] hover:text-white'
-                  }`}
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Ensaio & Role-Play (Tiers 1 e 2)</span>
-                </button>
-
-                <button
-                  onClick={() => setLabSubTab('cognitive')}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    labSubTab === 'cognitive'
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 shadow-sm'
-                      : 'bg-white/[0.02] text-text-muted border border-white/[0.05] hover:text-white'
-                  }`}
-                >
-                  <TrendingDown className="w-3.5 h-3.5" />
-                  <span>Matriz Cognitiva (Seta Descendente)</span>
-                </button>
-
-                <button
-                  onClick={() => setLabSubTab('exposure')}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    labSubTab === 'exposure'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                      : 'bg-white/[0.02] text-text-muted border border-white/[0.05] hover:text-white'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Hierarquia de Exposição (Vida Real)</span>
-                </button>
-
-                <button
-                  onClick={() => setLabSubTab('interactive')}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    labSubTab === 'interactive'
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                      : 'bg-white/[0.02] text-text-muted border border-white/[0.05] hover:text-white'
-                  }`}
-                >
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>Instrumento Específico</span>
-                </button>
-              </div>
-
-              <span className="text-[10px] uppercase font-bold text-text-muted hidden md:inline">
-                Laboratório THP • 4ª Geração
-              </span>
-            </div>
-
-            {/* SUB-SECTION 1: ROLE-PLAY GRADUADO (TIER 1 VS TIER 2) */}
-            {labSubTab === 'roleplay' && (
-              <div className="space-y-6">
-                {/* Tier Switcher Header */}
-                <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Target className="w-4 h-4 text-amber-400" />
-                      <span>Ensaio Comportamental & Role-Play Graduado</span>
-                    </h3>
-                    <p className="text-xs text-text-muted mt-0.5">
-                      Treinamento deliberado em consultório para substituir automatismos passivos/agressivos pela Tríade Assertiva.
-                    </p>
-                  </div>
-
-                  {/* Tier Selector Buttons */}
-                  <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-white/10">
-                    <button
-                      onClick={() => setSelectedRolePlayTier(1)}
-                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
-                        selectedRolePlayTier === 1
-                          ? 'bg-amber-500 text-black shadow-md'
-                          : 'text-text-muted hover:text-white'
-                      }`}
-                    >
-                      Tier 1: Cotidiano / Pares
-                    </button>
-                    <button
-                      onClick={() => setSelectedRolePlayTier(2)}
-                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${
-                        selectedRolePlayTier === 2
-                          ? 'bg-rose-500 text-white shadow-md'
-                          : 'text-text-muted hover:text-white'
-                      }`}
-                    >
-                      Tier 2: Alta Pressão / Autoridade
-                    </button>
-                  </div>
-                </div>
-
-                {/* Scenario Details & Context */}
-                <div className="p-4 rounded-xl bg-gradient-to-r from-white/[0.03] to-transparent border border-white/[0.08] space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                      {currentScenario.tierLabel}
-                    </span>
-                    <span className="text-xs px-2 py-0.5 rounded bg-white/10 font-mono text-text-muted">
-                      Cenário #{currentScenario.tier}
-                    </span>
-                  </div>
-                  <h4 className="text-sm font-bold text-white">{currentScenario.title}</h4>
-                  <p className="text-xs text-text-muted leading-relaxed">{currentScenario.context}</p>
-                </div>
-
-                {/* Comparison Grid: Antes (Disfuncional) vs Depois (Comportamento Alvo 4ª Geração) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Left: Dysfunctional Response */}
-                  <div className="p-4 rounded-xl bg-rose-500/[0.03] border border-rose-500/20 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
-                        Resposta Disfuncional Típica
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">
-                        Padrão: {currentScenario.dysfunctionalType}
-                      </span>
-                    </div>
-
-                    <div className="p-3 bg-black/40 rounded-lg border border-rose-500/30 text-xs italic text-rose-200/90 leading-relaxed font-serif">
-                      "{currentScenario.dysfunctionalExample}"
-                    </div>
-
-                    <div className="text-[11px] text-text-muted leading-relaxed">
-                      <strong className="text-rose-400">Custo Clínico:</strong> Gera ressentimento contido, sensação de submissão, reforça o esquema de defectividade e retroalimenta a sobrecarga.
-                    </div>
-                  </div>
-
-                  {/* Right: Target Response (4th Generation Trained Behavior) */}
-                  <div className="p-4 rounded-xl bg-emerald-500/[0.03] border border-emerald-500/20 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                        Comportamento-Alvo Treinado (4ª Geração)
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
-                        Adulto Saudável
-                      </span>
-                    </div>
-
-                    <div className="p-3 bg-black/40 rounded-lg border border-emerald-500/30 text-xs font-semibold text-emerald-200 leading-relaxed font-sans">
-                      "{currentScenario.targetResponse}"
-                    </div>
-
-                    <div className="text-[11px] text-text-muted leading-relaxed">
-                      <strong className="text-emerald-400">Impacto Clínico:</strong> Estabelece o limite com elegância e serenidade, sem agressividade nem pedidos de desculpas desnecessários.
-                    </div>
-                  </div>
-                </div>
-
-                {/* The Three Core Pillars of Lincoln Poubel's Methodology */}
-                <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-cyan-400" />
-                    <span>A Tríade do Comportamento-Alvo (Metodologia Poubel)</span>
-                  </h4>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {/* Pillar 1: Non-Verbal Posture */}
-                    <div className="p-3.5 rounded-lg bg-black/30 border border-white/10 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300">
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>1. Postura Não-Verbal</span>
-                      </div>
-                      <ul className="space-y-1.5 text-[11px] text-text-muted">
-                        {currentScenario.nonVerbalTips.map((tip, idx) => (
-                          <li key={idx} className="flex items-start gap-1.5">
-                            <Check className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
-                            <span>{tip}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {/* Pillar 2: Verbal Triple Structure */}
-                    <div className="p-3.5 rounded-lg bg-black/30 border border-white/10 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>2. Estrutura Verbal Tripla</span>
-                      </div>
-                      <div className="space-y-1.5 text-[11px]">
-                        <div>
-                          <span className="font-bold text-text-muted">Posição: </span>
-                          <span className="text-text-main">{currentScenario.verbalStructure.statement}</span>
-                        </div>
-                        <div>
-                          <span className="font-bold text-text-muted">Justificativa: </span>
-                          <span className="text-text-main">{currentScenario.verbalStructure.justification}</span>
-                        </div>
-                        <div>
-                          <span className="font-bold text-text-muted">Encaminhamento: </span>
-                          <span className="text-text-main">{currentScenario.verbalStructure.actionOrRequest}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Pillar 3: Liberating Principle */}
-                    <div className="p-3.5 rounded-lg bg-gradient-to-br from-amber-500/10 to-transparent border border-amber-500/30 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                        <Shield className="w-3.5 h-3.5" />
-                        <span>3. Princípio Libertador</span>
-                      </div>
-                      <p className="text-xs text-text-main italic leading-relaxed pt-1">
-                        "{currentScenario.liberatingPrinciple}"
-                      </p>
-                      <div className="text-[10px] text-amber-400 font-mono pt-1">
-                        Direito incondicional de ser falível
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* In-Session Simulation Record Form */}
-                <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
-                      <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Registro do Ensaio / Role-Play Feito em Sessão</span>
-                    </h4>
-                    <span className="text-[11px] text-text-muted">
-                      Avaliação do Desempenho e Feedback Clínico
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <div className="md:col-span-3">
-                      <label className="text-xs font-semibold text-text-muted">
-                        Anotações do Terapeuta sobre o Ensaio (Postura, Tom de Voz e Conteúdo Verbal):
-                      </label>
-                      <textarea
-                        value={rolePlayFeedbackNotes}
-                        onChange={(e) => setRolePlayFeedbackNotes(e.target.value)}
-                        placeholder="Ex: Paciente inicialmente titubeou no final da frase, mas na segunda repetição sustentou contato visual e aplicou a Tríade com segurança..."
-                        rows={3}
-                        className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none resize-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-text-muted">
-                        Dificuldade Percebida:
-                      </label>
-                      <select
-                        value={rolePlayDifficulty}
-                        onChange={(e) => setRolePlayDifficulty(Number(e.target.value))}
-                        className="w-full mt-1 p-2 bg-surface-dark border border-white/10 rounded-lg text-xs text-white focus:outline-none cursor-pointer"
-                      >
-                        <option value={1}>1 - Muito Fácil / Fluido</option>
-                        <option value={2}>2 - Fácil</option>
-                        <option value={3}>3 - Moderado / Desafiador</option>
-                        <option value={4}>4 - Difícil / Tensão Elevada</option>
-                        <option value={5}>5 - Muito Difícil / Travamento</option>
-                      </select>
-
-                      <button
-                        onClick={handleSaveRolePlayRehearsal}
-                        className="w-full mt-3 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-all shadow-md active:scale-95"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>Salvar Ensaio</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* SUB-SECTION 2: MATRIZ COGNITIVA (SETA DESCENDENTE / DOWNWARD ARROW) */}
-            {labSubTab === 'cognitive' && (
-              <div className="space-y-6">
-                <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-1">
+        {/* ETAPA 4: IMERSÃO, FICHAS OFICIAIS & INSTRUMENTO INTERATIVO */}
+        {activeTab === 'imersao' && (
+          <div className="max-w-5xl mx-auto space-y-6">
+            {/* Fichas Oficiais do Manual THP */}
+            {manual && (
+              <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
+                <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <TrendingDown className="w-4 h-4 text-rose-400" />
-                    <span>Matriz Cognitiva de Seta Descendente (TCC 4ª Geração)</span>
+                    <BookOpen className="w-4 h-4 text-amber-400" />
+                    <span>Fichas & Protocolos Oficiais do Manual THP ({config.name})</span>
                   </h3>
-                  <p className="text-xs text-text-muted">
-                    Desvendando as camadas desde o Pensamento Automático até a Crença Central, culminando no Reenquadre do Adulto Saudável.
+                  <p className="text-xs text-text-muted mt-0.5">
+                    Aplique em sessão ou como tarefa intersessão. As respostas são salvas automaticamente e entram no relatório.
                   </p>
                 </div>
 
-                {/* Downward Arrow Visual Flow */}
-                <div className="space-y-3">
-                  {/* Step 1: Automatic Thought */}
-                  <div className="p-4 rounded-xl bg-white/[0.02] border border-white/10 relative">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
-                        1. Pensamento Automático Disfuncional (Gatilho Imediato)
-                      </span>
-                      <span className="text-[10px] text-text-muted">Camada Superficial / Reação Rápida</span>
-                    </div>
-                    <div className="p-3 bg-black/40 rounded-lg border border-rose-500/20 text-xs font-medium text-rose-200">
-                      "{config.cognitiveHierarchy.automaticThought}"
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center text-text-muted">
-                    <TrendingDown className="w-5 h-5 text-rose-400 animate-bounce" />
-                  </div>
-
-                  {/* Step 2: Intermediate Rule */}
-                  <div className="p-4 rounded-xl bg-white/[0.02] border border-white/10 relative">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        2. Regra / Crença Intermediária Condicional ("Se... então devo...")
-                      </span>
-                      <span className="text-[10px] text-text-muted">Estratégia Compensatória</span>
-                    </div>
-                    <div className="p-3 bg-black/40 rounded-lg border border-amber-500/20 text-xs font-medium text-amber-200">
-                      "{config.cognitiveHierarchy.intermediateRule}"
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center text-text-muted">
-                    <TrendingDown className="w-5 h-5 text-amber-400 animate-bounce" />
-                  </div>
-
-                  {/* Step 3: Core Belief */}
-                  <div className="p-4 rounded-xl bg-white/[0.02] border border-white/10 relative">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-purple-400">
-                        3. Crença Central / Esquema Desadaptativo Latente
-                      </span>
-                      <span className="text-[10px] text-text-muted">Raiz Esquemática Vulnerável</span>
-                    </div>
-                    <div className="p-3 bg-black/40 rounded-lg border border-purple-500/20 text-xs font-medium text-purple-200">
-                      "{config.cognitiveHierarchy.coreBelief}"
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center text-text-muted">
-                    <ArrowRight className="w-5 h-5 text-emerald-400 rotate-90" />
-                  </div>
-
-                  {/* Step 4: Healthy Adult Reframing (4th Gen Target) */}
-                  <div className="p-5 rounded-xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/30 relative shadow-lg">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>4. Reenquadre do Adulto Saudável (Posicionamento de 4ª Geração)</span>
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
-                        Modo Alvo
-                      </span>
-                    </div>
-                    <div className="p-3.5 bg-black/40 rounded-lg border border-emerald-500/30 text-xs font-bold text-emerald-200 leading-relaxed">
-                      "{config.cognitiveHierarchy.healthyAdultReframing}"
-                    </div>
-                  </div>
-                </div>
-
-                {/* Power Phrases / Coping Cards */}
-                <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Cartões de Enfrentamento Rápidos (Coping Cards)</span>
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    {config.powerPhrases.map((phrase, idx) => (
-                      <div key={idx} className="p-3 rounded-lg bg-black/30 border border-white/10 text-xs text-text-muted flex flex-col justify-between">
-                        <span className="italic leading-relaxed">"{phrase}"</span>
-                        <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(phrase);
-                            toast.success('Frase copiada!');
-                          }}
-                          className="mt-2 text-[10px] text-cyan-400 self-end hover:underline flex items-center gap-1"
-                        >
-                          <Copy className="w-3 h-3" /> Copiar Cartão
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* SUB-SECTION 3: HIERARQUIA DE EXPOSIÇÃO GRADUAL (VIDA REAL) */}
-            {labSubTab === 'exposure' && (
-              <div className="space-y-6">
-                <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-emerald-400" />
-                      <span>Hierarquia de Exposição Gradual (Lição de Casa & Vida Real)</span>
-                    </h3>
-                    <p className="text-xs text-text-muted mt-0.5">
-                      Escada de 4 degraus para transferência da habilidade do consultório para o mundo concreto com controle de SUDS.
-                    </p>
-                  </div>
-
-                  <div className="text-right">
-                    <span className="text-[11px] font-bold text-emerald-400 font-mono">
-                      {Object.values(exposureStatus).filter(s => s === 'conquistado').length} de {config.exposureHierarchy.length} Degraus Conquistados
-                    </span>
-                  </div>
-                </div>
-
-                {/* Exposure Steps List */}
-                <div className="space-y-3">
-                  {config.exposureHierarchy.map((step) => {
-                    const status = exposureStatus[step.level] || 'nao_iniciado';
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {manual.manualFichas.map(ficha => {
+                    const state = fichaResponses[ficha.code] || { answer: '', completed: false };
                     return (
                       <div
-                        key={step.level}
-                        className={`p-4 rounded-xl border transition-all ${
-                          status === 'conquistado'
-                            ? 'bg-emerald-500/[0.03] border-emerald-500/30'
-                            : status === 'em_treino'
-                            ? 'bg-amber-500/[0.03] border-amber-500/30'
-                            : 'bg-white/[0.02] border-white/[0.06]'
+                        key={ficha.code}
+                        className={`p-4 rounded-xl border space-y-2.5 transition-all ${
+                          state.completed ? 'bg-emerald-500/[0.04] border-emerald-500/30' : 'bg-black/30 border-white/10'
                         }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold font-mono px-2 py-0.5 rounded bg-white/10 text-white">
-                                Nível {step.level}
-                              </span>
-                              <span className="text-xs font-bold text-white">{step.title}</span>
-                              <span className="text-[10px] px-2 py-0.5 rounded-full font-mono bg-rose-500/20 text-rose-300 font-bold">
-                                SUDS: {step.suds}/10
-                              </span>
-                            </div>
-                            <p className="text-xs text-text-muted leading-relaxed max-w-2xl">{step.description}</p>
-                            <div className="text-[11px] text-cyan-400/90 font-medium">
-                              <strong>Alvo:</strong> {step.targetSkill}
-                            </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              {ficha.code}
+                            </span>
+                            <h4 className="text-xs font-bold text-white mt-1.5">{ficha.title}</h4>
+                            <p className="text-[11px] text-text-muted mt-0.5">{ficha.objective}</p>
                           </div>
-
-                          {/* Status Action Buttons */}
-                          <div className="flex items-center gap-1.5 self-center">
-                            <button
-                              onClick={() => {
-                                const updated = { ...exposureStatus, [step.level]: 'nao_iniciado' as const };
-                                setExposureStatus(updated);
-                                persistPatientHpData(baselineAnswers, logs, baselineSavedAt, updated);
-                              }}
-                              className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-all ${
-                                status === 'nao_iniciado'
-                                  ? 'bg-white/10 text-white border-white/20'
-                                  : 'text-text-muted border-transparent hover:text-white'
-                              }`}
-                            >
-                              Não iniciado
-                            </button>
-
-                            <button
-                              onClick={() => {
-                                const updated = { ...exposureStatus, [step.level]: 'em_treino' as const };
-                                setExposureStatus(updated);
-                                persistPatientHpData(baselineAnswers, logs, baselineSavedAt, updated);
-                                toast.success(`Nível ${step.level} colocado em treino ativo!`);
-                              }}
-                              className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-all ${
-                                status === 'em_treino'
-                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                                  : 'text-text-muted border-transparent hover:text-white'
-                              }`}
-                            >
-                              Em treino
-                            </button>
-
-                            <button
-                              onClick={() => {
-                                const updated = { ...exposureStatus, [step.level]: 'conquistado' as const };
-                                setExposureStatus(updated);
-                                persistPatientHpData(baselineAnswers, logs, baselineSavedAt, updated);
-                                toast.success(`🏆 Parabéns! Nível ${step.level} marcado como conquistado!`);
-                              }}
-                              className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-all ${
-                                status === 'conquistado'
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
-                                  : 'text-text-muted border-transparent hover:text-white'
-                              }`}
-                            >
-                              Conquistado 🏆
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFichaResponses(prev => ({
+                                ...prev,
+                                [ficha.code]: { ...state, completed: !state.completed }
+                              }))
+                            }
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer shrink-0 ${
+                              state.completed
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                : 'bg-white/5 text-text-muted border-white/10 hover:text-white'
+                            }`}
+                          >
+                            {state.completed ? '✓ Concluída' : 'Marcar concluída'}
+                          </button>
                         </div>
+                        <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-[11px] text-cyan-200 italic">
+                          Pergunta clínica: "{ficha.promptQuestion}"
+                        </div>
+                        <textarea
+                          value={state.answer}
+                          onChange={(e) =>
+                            setFichaResponses(prev => ({
+                              ...prev,
+                              [ficha.code]: { ...state, answer: e.target.value }
+                            }))
+                          }
+                          rows={2}
+                          placeholder="Registre a resposta ou síntese desta ficha..."
+                          className="w-full p-2.5 bg-black/50 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-cyan-400 resize-none"
+                        />
                       </div>
                     );
                   })}
@@ -1319,444 +1316,597 @@ Ferramenta interativa: ${config.name}
               </div>
             )}
 
-            {/* SUB-SECTION 4: INSTRUMENTO ESPECÍFICO DA HABILIDADE */}
-            {labSubTab === 'interactive' && (
-              <div className="space-y-6">
-                <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Flame className="w-4 h-4 text-amber-400" />
-                      <span>Instrumento Interativo da Habilidade ({config.name})</span>
-                    </h3>
-                    <span className="text-[10px] uppercase font-bold text-text-muted">Prática Deliberada Guiada</span>
-                  </div>
-
-                  {/* HP2: Guia de Respiração 4-7-8 */}
-                  {config.interactiveToolType === 'breathing_protocol' && (
-                    <div className="flex flex-col items-center py-6 space-y-6">
-                      <div className="relative flex items-center justify-center">
-                        <motion.div
-                          animate={{
-                            scale: breathPhase === 'inhale' ? 1.4 : breathPhase === 'hold' ? 1.4 : 1.0,
-                            opacity: breathPhase === 'inhale' ? 0.9 : breathPhase === 'hold' ? 0.7 : 0.4
-                          }}
-                          transition={{ duration: breathPhase === 'inhale' ? 4 : breathPhase === 'hold' ? 0 : 8, ease: 'easeInOut' }}
-                          className="w-44 h-44 rounded-full bg-gradient-to-tr from-rose-600/30 to-purple-600/30 border-2 border-rose-500/40 flex items-center justify-center shadow-2xl"
-                        >
-                          <div className="text-center">
-                            <div className="text-2xl font-black font-mono text-white">{breathSeconds}s</div>
-                            <div className="text-xs font-bold uppercase tracking-wider text-rose-300 mt-1">
-                              {breathPhase === 'inhale' ? 'Inspire (Nariz)' : breathPhase === 'hold' ? 'Segure o Ar' : 'Expire (Boca)'}
-                            </div>
-                          </div>
-                        </motion.div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => {
-                            setBreathActive(!breathActive);
-                            if (!breathActive) {
-                              setBreathPhase('inhale');
-                              setBreathSeconds(4);
-                            }
-                          }}
-                          className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs shadow-lg transition-all ${
-                            breathActive
-                              ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          }`}
-                        >
-                          {breathActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                          <span>{breathActive ? 'Pausar Respiração' : 'Iniciar Ciclo 4-7-8'}</span>
-                        </button>
-                      </div>
-
-                      <div className="w-full max-w-md p-3 bg-white/[0.02] rounded-lg border border-white/[0.05] space-y-2">
-                        <div className="flex justify-between text-xs text-text-muted">
-                          <span>Termômetro de Desconforto/Ansiedade:</span>
-                          <strong className="text-rose-400 font-mono">{subjectiveDistress} / 10</strong>
+            {/* Fontes de Imersão */}
+            {manual && (
+              <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400">Fontes de Imersão & Modelagem (Com Filtro de Personalização)</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {manual.immersionSources.map((src, idx) => {
+                    const done = !!immersionDone[src.title];
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setImmersionDone(prev => ({ ...prev, [src.title]: !done }))}
+                        className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                          done ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-black/30 border-white/10 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">{src.type}</span>
+                          <span className={`text-[10px] font-bold ${done ? 'text-emerald-400' : 'text-text-dim'}`}>
+                            {done ? '✓ Feito' : 'Pendente'}
+                          </span>
                         </div>
-                        <input
-                          type="range"
-                          min="0"
-                          max="10"
-                          value={subjectiveDistress}
-                          onChange={(e) => setSubjectiveDistress(Number(e.target.value))}
-                          className="w-full accent-rose-500 cursor-pointer"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* HP6: Urge Surfing */}
-                  {config.interactiveToolType === 'urge_surfing' && (
-                    <div className="flex flex-col items-center py-6 space-y-5">
-                      <div className="text-center space-y-1">
-                        <div className="text-3xl font-black font-mono text-indigo-400 tracking-wider">
-                          {Math.floor(urgeTimeLeft / 60)}:{(urgeTimeLeft % 60).toString().padStart(2, '0')}
-                        </div>
-                        <div className="text-xs text-text-muted">Observe o impulso sem lutar e sem ceder. Ele atingirá o pico e murchará.</div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => setUrgeActive(!urgeActive)}
-                          className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs shadow-lg transition-all ${
-                            urgeActive
-                              ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                              : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                          }`}
-                        >
-                          {urgeActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                          <span>{urgeActive ? 'Pausar Cronômetro' : 'Iniciar Onda de 3 Minutos'}</span>
-                        </button>
-                        <button
-                          onClick={() => { setUrgeActive(false); setUrgeTimeLeft(180); }}
-                          className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-text-muted hover:text-white transition-all"
-                          title="Reiniciar"
-                        >
-                          <RotateCcw className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* HP3: Matriz de Evidências */}
-                  {config.interactiveToolType === 'evidence_matrix' && (
-                    <div className="space-y-4 pt-2">
-                      <div>
-                        <label className="text-xs font-semibold text-text-muted">Pensamento Catastrófico a Testar:</label>
-                        <input
-                          type="text"
-                          value={thoughtInput}
-                          onChange={(e) => setThoughtInput(e.target.value)}
-                          placeholder='Ex: "Se eu falhar na reunião, serei demitido e ninguém mais me contratará"'
-                          className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
-                        />
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div>
-                          <label className="text-xs font-semibold text-rose-400">Evidências Fatuais A Favor:</label>
-                          <textarea
-                            value={evFor}
-                            onChange={(e) => setEvFor(e.target.value)}
-                            placeholder="Fatos concretos reais (não sentimentos) que apoiam o pensamento..."
-                            rows={3}
-                            className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-rose-500 resize-none"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs font-semibold text-emerald-400">Evidências Fatuais Contra:</label>
-                          <textarea
-                            value={evAgainst}
-                            onChange={(e) => setEvAgainst(e.target.value)}
-                            placeholder="Fatos concretos que contradizem ou enfraquecem a catástrofe..."
-                            rows={3}
-                            className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500 resize-none"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-amber-400">Interpretação Alternativa Realista Balanceada:</label>
-                        <input
-                          type="text"
-                          value={altThought}
-                          onChange={(e) => setAltThought(e.target.value)}
-                          placeholder='Ex: "Mesmo se eu cometer um deslize, posso corrigir no dia seguinte; errar faz parte do aprendizado profissional."'
-                          className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* HP8: Construtor do NÃO Assertivo */}
-                  {config.interactiveToolType === 'assertive_shield' && (
-                    <div className="space-y-4 pt-2">
-                      <div>
-                        <label className="text-xs font-semibold text-emerald-300">Situação ou Pedido Abusivo/Indesejado:</label>
-                        <input
-                          type="text"
-                          value={refusalReason}
-                          onChange={(e) => setRefusalReason(e.target.value)}
-                          placeholder='Ex: "Colega pediu para eu fazer o relatório dele no final de semana"'
-                          className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-400"
-                        />
-                      </div>
-                      <div className="p-3 bg-white/[0.02] rounded-lg border border-white/[0.06] space-y-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Fórmula do NÃO Elegante sem Pedir Desculpas:</span>
-                        <div className="text-xs text-emerald-300 font-mono bg-black/40 p-2.5 rounded border border-emerald-500/20">
-                          {generatedRefusal || '"Agradeço que tenha pensado em mim para isso, mas no momento minha agenda e prioridades não me permitem assumir. Não poderei ajudar desta vez."'}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* HP10: Savoring */}
-                  {config.interactiveToolType === 'savoring_scheduler' && (
-                    <div className="space-y-4 pt-2">
-                      <div>
-                        <label className="text-xs font-semibold text-amber-300">Atividade Prazerosa a Saborear:</label>
-                        <input
-                          type="text"
-                          value={savoringActivity}
-                          onChange={(e) => setSavoringActivity(e.target.value)}
-                          placeholder='Ex: "Tomar uma xícara de café quente na varanda por 5 minutos sem celular"'
-                          className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-amber-400"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-text-muted">Sensações Físicas Registradas (Aroma, Temperatura, Som, Visão):</label>
-                        <textarea
-                          value={savoringSenses}
-                          onChange={(e) => setSavoringSenses(e.target.value)}
-                          placeholder="Descreva o que sentiu ao saborear com presença plena..."
-                          rows={2}
-                          className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none resize-none"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Exercises Checklist for Others */}
-                  {['trigger_tracker', 'self_compassion', 'problem_solver', 'cnv_builder', 'active_listener'].includes(config.interactiveToolType) && (
-                    <div className="p-4 bg-white/[0.01] rounded-lg border border-white/[0.06] space-y-3">
-                      <span className="text-xs font-bold text-white">Exercício Guiado Recomendado:</span>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        {config.deliberateExercises.map((ex, idx) => (
-                          <div
-                            key={idx}
-                            onClick={() => setNewLogExercise(ex.title)}
-                            className={`p-3 rounded-lg border cursor-pointer transition-all ${
-                              newLogExercise === ex.title
-                                ? 'bg-white/10 border-white text-white shadow-sm'
-                                : 'bg-white/[0.02] border-white/5 text-text-muted hover:bg-white/[0.05]'
-                            }`}
-                          >
-                            <div className="text-xs font-bold">{ex.title}</div>
-                            <div className="text-[10px] mt-1 opacity-70">{ex.description}</div>
-                            <div className="text-[9px] font-mono text-cyan-400 mt-2">Duração: {ex.suggestedDuration}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                        <div className="text-xs font-bold text-white mt-1">{src.title}</div>
+                        <p className="text-[11px] text-text-muted mt-1 leading-snug">{src.focus}</p>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* Practice Logging Form (Always accessible at bottom of Lab) */}
+            {/* Instrumento Interativo Específico da HP */}
             <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Save className="w-4 h-4 text-emerald-400" />
-                <span>Registrar Treino Prático na Sessão / Lição de Casa</span>
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-amber-400" />
+                  <span>Instrumento Interativo da Habilidade ({config.name})</span>
+                </h3>
+                <span className="text-[10px] uppercase font-bold text-text-muted">Prática Deliberada Guiada</span>
+              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="md:col-span-2">
-                  <label className="text-xs font-semibold text-text-muted">Exercício Realizado:</label>
+              {config.interactiveToolType === 'breathing_protocol' && (
+                <div className="flex flex-col items-center py-4 space-y-5">
+                  <motion.div
+                    animate={{
+                      scale: breathPhase === 'inhale' ? 1.3 : breathPhase === 'hold' ? 1.3 : 1.0,
+                      opacity: breathPhase === 'inhale' ? 0.9 : breathPhase === 'hold' ? 0.75 : 0.45
+                    }}
+                    transition={{ duration: breathPhase === 'inhale' ? 4 : breathPhase === 'hold' ? 0 : 8, ease: 'easeInOut' }}
+                    className="w-40 h-40 rounded-full bg-gradient-to-tr from-rose-600/30 to-purple-600/30 border-2 border-rose-500/40 flex items-center justify-center shadow-2xl"
+                  >
+                    <div className="text-center">
+                      <div className="text-2xl font-black font-mono text-white">{breathSeconds}s</div>
+                      <div className="text-xs font-bold uppercase tracking-wider text-rose-300 mt-1">
+                        {breathPhase === 'inhale' ? 'Inspire (Nariz)' : breathPhase === 'hold' ? 'Segure o Ar' : 'Expire (Boca)'}
+                      </div>
+                    </div>
+                  </motion.div>
+                  <button
+                    onClick={() => {
+                      setBreathActive(!breathActive);
+                      if (!breathActive) { setBreathPhase('inhale'); setBreathSeconds(4); }
+                    }}
+                    className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs shadow-lg cursor-pointer ${
+                      breathActive ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    }`}
+                  >
+                    {breathActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                    <span>{breathActive ? 'Pausar Respiração' : 'Iniciar Ciclo 4-7-8'}</span>
+                  </button>
+                  <div className="w-full max-w-md p-3 bg-white/[0.02] rounded-lg border border-white/[0.05] space-y-1.5">
+                    <div className="flex justify-between text-xs text-text-muted">
+                      <span>Termômetro SUDS (Desconforto):</span>
+                      <strong className="text-rose-400 font-mono">{subjectiveDistress} / 10</strong>
+                    </div>
+                    <input type="range" min="0" max="10" value={subjectiveDistress} onChange={(e) => setSubjectiveDistress(Number(e.target.value))} className="w-full accent-rose-500 cursor-pointer" />
+                  </div>
+                </div>
+              )}
+
+              {config.interactiveToolType === 'urge_surfing' && (
+                <div className="flex flex-col items-center py-4 space-y-4">
+                  <div className="text-3xl font-black font-mono text-indigo-400">
+                    {Math.floor(urgeTimeLeft / 60)}:{(urgeTimeLeft % 60).toString().padStart(2, '0')}
+                  </div>
+                  <div className="text-xs text-text-muted text-center">Observe a onda do impulso sem ceder nem lutar. Ela sobe, atinge o pico e decai.</div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => setUrgeActive(!urgeActive)}
+                      className={`flex items-center gap-2 px-5 py-2 rounded-xl font-bold text-xs cursor-pointer ${
+                        urgeActive ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'
+                      }`}
+                    >
+                      {urgeActive ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      <span>{urgeActive ? 'Pausar' : 'Iniciar Onda de 3 Minutos'}</span>
+                    </button>
+                    <button
+                      onClick={() => { setUrgeActive(false); setUrgeTimeLeft(180); }}
+                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-text-muted cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {config.interactiveToolType === 'evidence_matrix' && (
+                <div className="space-y-3">
                   <input
                     type="text"
-                    value={newLogExercise}
-                    onChange={(e) => setNewLogExercise(e.target.value)}
-                    className="w-full mt-1 p-2 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none"
+                    value={thoughtInput}
+                    onChange={(e) => setThoughtInput(e.target.value)}
+                    placeholder="Pensamento catastrófico a testar..."
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white"
+                  />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <textarea value={evFor} onChange={(e) => setEvFor(e.target.value)} placeholder="Evidências fatuais a favor..." rows={3} className="w-full p-2.5 bg-black/40 border border-rose-500/30 rounded-lg text-xs text-white resize-none" />
+                    <textarea value={evAgainst} onChange={(e) => setEvAgainst(e.target.value)} placeholder="Evidências fatuais contra..." rows={3} className="w-full p-2.5 bg-black/40 border border-emerald-500/30 rounded-lg text-xs text-white resize-none" />
+                  </div>
+                  <input
+                    type="text"
+                    value={altThought}
+                    onChange={(e) => setAltThought(e.target.value)}
+                    placeholder="Interpretação probabilística alternativa (RRO)..."
+                    className="w-full p-2.5 bg-black/40 border border-amber-500/30 rounded-lg text-xs text-white"
                   />
                 </div>
+              )}
 
-                <div>
-                  <label className="text-xs font-semibold text-text-muted">Dificuldade Subjetiva (1 a 5):</label>
-                  <select
-                    value={newLogDifficulty}
-                    onChange={(e) => setNewLogDifficulty(Number(e.target.value))}
-                    className="w-full mt-1 p-2 bg-surface-dark border border-white/10 rounded-lg text-xs text-white focus:outline-none cursor-pointer"
-                  >
-                    <option value={1}>1 - Muito Fácil / Fluido</option>
-                    <option value={2}>2 - Fácil</option>
-                    <option value={3}>3 - Moderado / Desafiador</option>
-                    <option value={4}>4 - Difícil / Forte Desconforto</option>
-                    <option value={5}>5 - Muito Difícil / Alta Reatividade</option>
-                  </select>
+              {config.interactiveToolType === 'assertive_shield' && (
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    value={refusalReason}
+                    onChange={(e) => setRefusalReason(e.target.value)}
+                    placeholder="Situação ou pedido abusivo/indesejado..."
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white"
+                  />
+                  <div className="text-xs text-emerald-300 font-mono bg-black/40 p-3 rounded-lg border border-emerald-500/20">
+                    {generatedRefusal || '"Agradeço por lembrar de mim, mas minha agenda e prioridades atuais não permitem assumir este compromisso. Não poderei ajudar desta vez."'}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div>
-                <label className="text-xs font-semibold text-text-muted">Reflexão Clínica / Comportamento Observado:</label>
-                <textarea
-                  value={newLogNotes}
-                  onChange={(e) => setNewLogNotes(e.target.value)}
-                  placeholder="Descreva o que o paciente observou, pensou ou sentiu durante o treino..."
-                  rows={3}
-                  className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white focus:outline-none resize-none"
-                />
-              </div>
+              {config.interactiveToolType === 'savoring_scheduler' && (
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    value={savoringActivity}
+                    onChange={(e) => setSavoringActivity(e.target.value)}
+                    placeholder="Atividade prazerosa sustentável (Lista F39)..."
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white"
+                  />
+                  <textarea
+                    value={savoringSenses}
+                    onChange={(e) => setSavoringSenses(e.target.value)}
+                    placeholder="Sensações registradas nos 5 sentidos durante o Savoring..."
+                    rows={2}
+                    className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white resize-none"
+                  />
+                </div>
+              )}
 
-              <div className="flex justify-end">
-                <button
-                  onClick={handleAddLog}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md active:scale-95"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Salvar Registro de Treino</span>
-                </button>
-              </div>
+              {['trigger_tracker', 'self_compassion', 'problem_solver', 'cnv_builder', 'active_listener'].includes(config.interactiveToolType) && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {config.deliberateExercises.map((ex, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => setNewLogExercise(ex.title)}
+                      className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                        newLogExercise === ex.title
+                          ? 'bg-cyan-500/15 border-cyan-400 text-white'
+                          : 'bg-black/30 border-white/10 text-text-muted hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-white">{ex.title}</div>
+                      <div className="text-[11px] mt-1 opacity-80">{ex.description}</div>
+                      <div className="text-[10px] font-mono text-cyan-400 mt-2">Duração: {ex.suggestedDuration}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setActiveTab('reversao')}
+                className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                <span>Avançar para Etapa 5: Reversão (Role-Play & Exposição)</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         )}
 
-        {/* TAB 4: COACH IA ESPECIALISTA */}
-        {activeTab === 'coach' && (
-          <div className="max-w-4xl mx-auto space-y-6">
+        {/* ETAPA 5: REVERSÃO (SIMULAÇÃO, EXPOSIÇÃO & EXPERIENCIAÇÃO) */}
+        {activeTab === 'reversao' && (
+          <div className="max-w-5xl mx-auto space-y-6">
+            <div className="flex items-center gap-2 border-b border-white/[0.08] pb-3 overflow-x-auto">
+              <button
+                onClick={() => setReversaoSubTab('roleplay')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  reversaoSubTab === 'roleplay' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-white/[0.02] text-text-muted border border-white/[0.05]'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" /> 1. Simulação / Role-Play (Tiers 1 e 2)
+              </button>
+              <button
+                onClick={() => setReversaoSubTab('exposure')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  reversaoSubTab === 'exposure' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-white/[0.02] text-text-muted border border-white/[0.05]'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" /> 2. Exposição Graduada (SUDS)
+              </button>
+              <button
+                onClick={() => setReversaoSubTab('practice')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  reversaoSubTab === 'practice' ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'bg-white/[0.02] text-text-muted border border-white/[0.05]'
+                }`}
+              >
+                <Save className="w-3.5 h-3.5" /> 3. Experienciação (Contexto Natural)
+              </button>
+            </div>
+
+            {reversaoSubTab === 'roleplay' && (
+              <div className="space-y-5">
+                <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Target className="w-4 h-4 text-amber-400" />
+                      <span>{currentScenario.title}</span>
+                    </h3>
+                    <p className="text-xs text-text-muted mt-0.5">{currentScenario.context}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-white/10">
+                    <button
+                      onClick={() => setSelectedRolePlayTier(1)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${selectedRolePlayTier === 1 ? 'bg-amber-500 text-black' : 'text-text-muted'}`}
+                    >
+                      Tier 1: Cotidiano
+                    </button>
+                    <button
+                      onClick={() => setSelectedRolePlayTier(2)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${selectedRolePlayTier === 2 ? 'bg-rose-500 text-white' : 'text-text-muted'}`}
+                    >
+                      Tier 2: Alta Pressão
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl bg-rose-500/[0.03] border border-rose-500/20 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase text-rose-400">Resposta Disfuncional</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">{currentScenario.dysfunctionalType}</span>
+                    </div>
+                    <p className="text-xs italic text-rose-200/90 bg-black/40 p-3 rounded-lg border border-rose-500/20">"{currentScenario.dysfunctionalExample}"</p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-emerald-500/[0.03] border border-emerald-500/20 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase text-emerald-400">Comportamento-Alvo (Adulto Saudável)</span>
+                    </div>
+                    <p className="text-xs font-semibold text-emerald-200 bg-black/40 p-3 rounded-lg border border-emerald-500/20">"{currentScenario.targetResponse}"</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="p-3.5 rounded-lg bg-black/30 border border-white/10 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300"><Volume2 className="w-3.5 h-3.5" /> Postura Não-Verbal</div>
+                    <ul className="space-y-1 text-[11px] text-text-muted">
+                      {currentScenario.nonVerbalTips.map((tip, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5"><Check className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />{tip}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-black/30 border border-white/10 space-y-1 text-[11px]">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300"><MessageSquare className="w-3.5 h-3.5" /> Estrutura Verbal Tripla</div>
+                    <div><strong className="text-text-muted">Posição:</strong> {currentScenario.verbalStructure.statement}</div>
+                    <div><strong className="text-text-muted">Justificativa:</strong> {currentScenario.verbalStructure.justification}</div>
+                    <div><strong className="text-text-muted">Ação:</strong> {currentScenario.verbalStructure.actionOrRequest}</div>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300"><Shield className="w-3.5 h-3.5" /> Princípio Libertador</div>
+                    <p className="text-xs italic text-text-main">"{currentScenario.liberatingPrinciple}"</p>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div className="md:col-span-3">
+                    <label className="text-xs font-semibold text-text-muted">Anotações do Ensaio Comportamental em Sessão:</label>
+                    <textarea
+                      value={rolePlayFeedbackNotes}
+                      onChange={(e) => setRolePlayFeedbackNotes(e.target.value)}
+                      rows={3}
+                      placeholder="Registre postura, tom de voz, latência e evolução entre as repetições..."
+                      className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white resize-none"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-between">
+                    <div>
+                      <label className="text-xs font-semibold text-text-muted">Dificuldade (1-5):</label>
+                      <select
+                        value={rolePlayDifficulty}
+                        onChange={(e) => setRolePlayDifficulty(Number(e.target.value))}
+                        className="w-full mt-1 p-2 bg-surface-dark border border-white/10 rounded-lg text-xs text-white"
+                      >
+                        <option value={1}>1 - Muito Fácil</option>
+                        <option value={2}>2 - Fácil</option>
+                        <option value={3}>3 - Moderado</option>
+                        <option value={4}>4 - Difícil</option>
+                        <option value={5}>5 - Muito Difícil</option>
+                      </select>
+                    </div>
+                    <button
+                      onClick={handleSaveRolePlayRehearsal}
+                      className="w-full mt-2 py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Registrar no Histórico
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {reversaoSubTab === 'exposure' && (
+              <div className="space-y-3">
+                {config.exposureHierarchy.map(step => {
+                  const status = exposureStatus[step.level] || 'nao_iniciado';
+                  return (
+                    <div
+                      key={step.level}
+                      className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                        status === 'conquistado'
+                          ? 'bg-emerald-500/[0.04] border-emerald-500/30'
+                          : status === 'em_treino'
+                            ? 'bg-amber-500/[0.04] border-amber-500/30'
+                            : 'bg-white/[0.02] border-white/[0.06]'
+                      }`}
+                    >
+                      <div className="space-y-1 max-w-2xl">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold font-mono px-2 py-0.5 rounded bg-white/10 text-white">Nível {step.level}</span>
+                          <span className="text-xs font-bold text-white">{step.title}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-mono bg-rose-500/20 text-rose-300 font-bold">SUDS: {step.suds}/10</span>
+                        </div>
+                        <p className="text-xs text-text-muted">{step.description}</p>
+                        <div className="text-[11px] text-cyan-400"><strong>Alvo:</strong> {step.targetSkill}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {(['nao_iniciado', 'em_treino', 'conquistado'] as const).map(st => (
+                          <button
+                            key={st}
+                            onClick={() => setExposureStatus(prev => ({ ...prev, [step.level]: st }))}
+                            className={`px-2.5 py-1 rounded text-[11px] font-semibold border cursor-pointer ${
+                              status === st
+                                ? st === 'conquistado'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  : st === 'em_treino'
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    : 'bg-white/15 text-white border-white/25'
+                                : 'text-text-muted border-transparent hover:text-white'
+                            }`}
+                          >
+                            {st === 'nao_iniciado' ? 'Não iniciado' : st === 'em_treino' ? 'Em treino' : 'Conquistado'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {reversaoSubTab === 'practice' && (
+              <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
+                <h3 className="text-sm font-bold text-white">Registro de Experienciação no Contexto Natural</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-semibold text-text-muted">Exercício / Situação Praticada:</label>
+                    <input type="text" value={newLogExercise} onChange={(e) => setNewLogExercise(e.target.value)} className="w-full mt-1 p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-text-muted">Dificuldade (1 a 5):</label>
+                    <select value={newLogDifficulty} onChange={(e) => setNewLogDifficulty(Number(e.target.value))} className="w-full mt-1 p-2.5 bg-surface-dark border border-white/10 rounded-lg text-xs text-white">
+                      <option value={1}>1 - Muito Fácil</option>
+                      <option value={2}>2 - Fácil</option>
+                      <option value={3}>3 - Moderado</option>
+                      <option value={4}>4 - Difícil</option>
+                      <option value={5}>5 - Muito Difícil</option>
+                    </select>
+                  </div>
+                </div>
+                <textarea
+                  value={newLogNotes}
+                  onChange={(e) => setNewLogNotes(e.target.value)}
+                  rows={3}
+                  placeholder="Descreva o contexto natural, o comportamento emitido e a consequência observada..."
+                  className="w-full p-2.5 bg-black/40 border border-white/10 rounded-lg text-xs text-white resize-none"
+                />
+                <div className="flex justify-end">
+                  <button onClick={handleAddLog} className="flex items-center gap-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+                    <Check className="w-4 h-4" /> Salvar Registro de Experienciação
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                onClick={() => setActiveTab('refinamento')}
+                className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+              >
+                <span>Avançar para Etapa 6: Refinamento, Supervisor IA & Histórico</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ETAPA 6: REFINAMENTO, SUPERVISOR IA & HISTÓRICO */}
+        {activeTab === 'refinamento' && (
+          <div className="max-w-5xl mx-auto space-y-6">
+            {/* Checklist de Maestria & Feedback Extraconsultório */}
+            {manual && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                      <ClipboardCheck className="w-4 h-4" />
+                      <span>Checklist de Refinamento & Maestria</span>
+                    </h4>
+                    <span className="text-xs font-mono font-bold text-emerald-300">{refinementCount}/{refinementTotal} ({refinementPct}%)</span>
+                  </div>
+                  <div className="space-y-2">
+                    {manual.refinementChecklist.map((item, idx) => {
+                      const checked = !!refinementChecked[idx];
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setRefinementChecked(prev => ({ ...prev, [idx]: !checked }))}
+                          className={`w-full text-left p-2.5 rounded-lg border text-xs flex items-start gap-2.5 transition-all cursor-pointer ${
+                            checked ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-black/30 border-white/10 text-text-muted hover:text-white'
+                          }`}
+                        >
+                          <CheckCircle className={`w-4 h-4 shrink-0 mt-0.5 ${checked ? 'text-emerald-400' : 'text-white/20'}`} />
+                          <span>{item}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400">Feedback Extraconsultório & Complementação</h4>
+                    <p className="text-xs text-text-muted">
+                      Registre feedbacks de pessoas de confiança e o plano de transição de reforçamento contínuo para consequências naturais.
+                    </p>
+                    <textarea
+                      value={externalFeedback}
+                      onChange={(e) => setExternalFeedback(e.target.value)}
+                      rows={6}
+                      placeholder="Ex: Pessoas próximas relataram maior clareza e calma; reforçadores naturais já começam a manter o novo repertório..."
+                      className="w-full p-3 bg-black/40 border border-white/10 rounded-lg text-xs text-white resize-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Supervisor IA */}
             <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-cyan-400" />
-                    <span>Supervisor Clínico IA em {config.name}</span>
+                    <span>Supervisor Clínico IA — Ecossistema {config.name}</span>
                   </h3>
                   <p className="text-xs text-text-muted mt-0.5">
-                    Orientação técnica e simulações experienciais baseadas na TCC de 4ª Geração e modelo Poubel & Rodrigues.
+                    Núcleo Contextual-Funcional & Manual THP (Poubel & Rodrigues).
                   </p>
                 </div>
-
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => handleTriggerAiCoach('ecosystem_report')}
+                    disabled={aiLoading}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                      aiMode === 'ecosystem_report' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-white/[0.03] text-text-muted border-white/10'
+                    }`}
+                  >
+                    Síntese Clínica do Ecossistema
+                  </button>
                   <button
                     onClick={() => handleTriggerAiCoach('feedback')}
                     disabled={aiLoading}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      aiMode === 'feedback'
-                        ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                        : 'bg-white/[0.02] text-text-muted border-white/[0.06] hover:bg-white/[0.05]'
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      aiMode === 'feedback' ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-white/[0.03] text-text-muted border-white/10'
                     }`}
                   >
-                    💬 Feedback Clínico
+                    Feedback PDP
                   </button>
-
                   <button
                     onClick={() => handleTriggerAiCoach('simulation')}
                     disabled={aiLoading}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      aiMode === 'simulation'
-                        ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-                        : 'bg-white/[0.02] text-text-muted border-white/[0.06] hover:bg-white/[0.05]'
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      aiMode === 'simulation' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-white/[0.03] text-text-muted border-white/10'
                     }`}
                   >
-                    🎭 Simulação de Role-Play
+                    Role-Play IA
                   </button>
-
                   <button
                     onClick={() => handleTriggerAiCoach('coping_card')}
                     disabled={aiLoading}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      aiMode === 'coping_card'
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                        : 'bg-white/[0.02] text-text-muted border-white/[0.06] hover:bg-white/[0.05]'
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      aiMode === 'coping_card' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-white/[0.03] text-text-muted border-white/10'
                     }`}
                   >
-                    🏷️ Cartão de Enfrentamento
+                    Cartão de Enfrentamento
                   </button>
                 </div>
               </div>
 
-              {/* AI Output Area */}
-              <div className="min-h-[220px] p-4 rounded-xl bg-black/40 border border-white/[0.08] relative">
+              <div className="min-h-[180px] p-4 rounded-xl bg-black/40 border border-white/[0.08] relative">
                 {aiLoading ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center space-y-3 bg-black/60 rounded-xl backdrop-blur-xs">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center space-y-3 bg-black/60 rounded-xl">
                     <div className="w-7 h-7 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs text-cyan-300 font-medium">Supervisor de IA formulando orientações clínicas...</span>
+                    <span className="text-xs text-cyan-300 font-medium">Elaborando supervisão contextual-funcional...</span>
                   </div>
                 ) : aiResponse ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
-                        Parecer do Treinador de HPs
-                      </span>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Parecer do Supervisor THP</span>
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(aiResponse.replace(/<[^>]*>/g, ' '));
-                          toast.success('Texto copiado para a área de transferência!');
+                          toast.success('Texto copiado!');
                         }}
-                        className="flex items-center gap-1 text-[11px] text-text-muted hover:text-white transition-colors"
+                        className="flex items-center gap-1 text-[11px] text-text-muted hover:text-white cursor-pointer"
                       >
-                        <Copy className="w-3 h-3" />
-                        <span>Copiar</span>
+                        <Copy className="w-3 h-3" /> Copiar
                       </button>
                     </div>
-                    <div
-                      className="text-xs text-text-main leading-relaxed space-y-2"
-                      dangerouslySetInnerHTML={{ __html: aiResponse }}
-                    />
+                    <div className="text-xs text-text-main leading-relaxed space-y-2 select-text" dangerouslySetInnerHTML={{ __html: aiResponse }} />
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center py-12 text-center text-text-muted space-y-2">
-                    <Sparkles className="w-8 h-8 text-white/20" />
-                    <p className="text-xs max-w-sm">
-                      Clique em um dos modos acima para solicitar feedback clínico, gerar um desafio de role-play ou elaborar um cartão de enfrentamento rápido para {config.name}.
-                    </p>
+                  <div className="py-8 text-center text-xs text-text-muted">
+                    Clique em <strong>Síntese Clínica do Ecossistema</strong> ou em um dos modos acima para gerar análise baseada nas 6 Etapas do PDP.
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        )}
 
-        {/* TAB 5: HISTÓRICO & EVOLUÇÃO */}
-        {activeTab === 'history' && (
-          <div className="max-w-4xl mx-auto space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white">Histórico de Treinos e Evoluções</h3>
-                <p className="text-xs text-text-muted mt-0.5">
-                  Registros de práticas intersessão de {selectedPatient?.nome || 'paciente selecionado'}.
-                </p>
+            {/* Histórico */}
+            <div className="p-5 rounded-xl bg-white/[0.02] border border-white/[0.08] space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-text-muted" />
+                  <span>Histórico de Práticas & Ensaios ({logs.length})</span>
+                </h3>
               </div>
-
-              <button
-                onClick={handleSaveToProntuario}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#10b981]/20 hover:bg-[#10b981]/30 text-[#10b981] border border-[#10b981]/40 text-xs font-bold transition-all shadow-sm active:scale-95"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Salvar Tudo no Prontuário</span>
-              </button>
+              {logs.length === 0 ? (
+                <p className="text-xs text-text-muted py-4 text-center">Nenhum registro adicionado ainda. Registre ensaios ou experiências na Etapa 5 (Reversão).</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {logs.map(log => (
+                    <div key={log.id} className="p-3.5 rounded-xl bg-black/30 border border-white/[0.06] space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-white">{log.exerciseTitle}</span>
+                        <span className="text-[10px] font-mono text-text-muted">{log.date}</span>
+                      </div>
+                      <p className="text-xs text-text-muted leading-relaxed">{log.notes}</p>
+                      <div className="flex items-center justify-between text-[10px] text-text-dim pt-1">
+                        <span>Dificuldade: <strong>{log.difficulty}/5</strong></span>
+                        <button
+                          onClick={() => {
+                            setLogs(prev => prev.filter(l => l.id !== log.id));
+                            toast.success('Registro removido.');
+                          }}
+                          className="text-rose-400/80 hover:text-rose-400 cursor-pointer"
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-
-            {logs.length === 0 ? (
-              <div className="p-12 text-center rounded-xl bg-white/[0.01] border border-white/[0.06] text-text-muted space-y-2">
-                <FileText className="w-8 h-8 mx-auto text-white/20" />
-                <p className="text-xs">Nenhum registro de treino adicionado ainda para este paciente.</p>
-                <button
-                  onClick={() => setActiveTab('lab')}
-                  className="text-xs text-cyan-400 font-semibold hover:underline mt-1"
-                >
-                  Registrar o primeiro treino no Laboratório Prático →
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {logs.map((log) => (
-                  <div key={log.id} className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white">{log.exerciseTitle}</span>
-                      <span className="text-[10px] font-mono text-text-muted">{log.date}</span>
-                    </div>
-                    <p className="text-xs text-text-muted leading-relaxed">{log.notes}</p>
-                    <div className="flex items-center justify-between pt-1 text-[10px] text-text-dim">
-                      <span>Dificuldade percebida: <strong>{log.difficulty} / 5</strong></span>
-                      <button
-                        onClick={() => {
-                          const updated = logs.filter(l => l.id !== log.id);
-                          setLogs(updated);
-                          persistPatientHpData(baselineAnswers, updated, baselineSavedAt);
-                          toast.success('Registro removido.');
-                        }}
-                        className="text-rose-400/80 hover:text-rose-400"
-                      >
-                        Excluir
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
       </div>

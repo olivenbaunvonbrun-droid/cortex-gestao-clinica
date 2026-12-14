@@ -26,6 +26,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { PatientData, PciRecord, PciPhase } from './types';
 import { analyzePciAssessment, generateClinicalFieldFilling, generateClinicalFieldQuestions } from '../../services/geminiService';
 import { ClinicalQuestionsModal, QuestionItem } from '../Common/ClinicalQuestionsModal';
+import { UnifiedSelectionBoard } from '../Common/UnifiedSelectionBoard';
+import { MANUAL_EMOTIONAL_NEEDS } from '../../data/contextualFunctionalManual';
 import { exportToHtml } from './utils/export';
 import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
@@ -1269,8 +1271,9 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                                 { category: "Necessidades Conjugais", label: "Conjugais", color: "text-pink-400 bg-pink-500/10 border-pink-500/20", items: TCC_CONCEPTS.NecessidadesConjugais },
                                 { category: "Necessidades Parentais", label: "Parentais", color: "text-purple-400 bg-purple-500/10 border-purple-500/20", items: TCC_CONCEPTS.NecessidadesParentais },
                                 { category: "Necessidades Adultas", label: "Adultas", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", items: TCC_CONCEPTS.NecessidadesAdultas },
-                                { category: "Dimensões da Vida", label: "Dimensões da Vida", color: "text-amber-400 bg-amber-500/10 border-amber-500/20", items: TCC_CONCEPTS.DimensoesVida },
-                                { category: "P's da Felicidade", label: "P's da Felicidade", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20", items: TCC_CONCEPTS.PsFelicidade }
+                                { category: "Manual THP (28 Necessidades)", label: "Manual THP", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20", items: MANUAL_EMOTIONAL_NEEDS.map(n => ({ name: n.name, desc: n.definition })) },
+                                { category: "Dimensões da Vida", label: "Dimensões da Vida (6D)", color: "text-amber-400 bg-amber-500/10 border-amber-500/20", items: TCC_CONCEPTS.DimensoesVida },
+                                { category: "P's da Felicidade", label: "5P's da Felicidade", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20", items: TCC_CONCEPTS.PsFelicidade }
                               ]}
                               placeholder="Selecione as necessidades infantis, parentais, conjugais ou adultas insatisfeitas..."
                             />
@@ -1647,7 +1650,8 @@ function SuggestionTextArea({
   isGrouped?: boolean,
   groups?: Array<{ category: string, label: string, color: string, items: any[] }>
 }) {
-  const [showSuggestions, setShowSuggestions] = useState(false);
+  const autoOpenBoard = /necessidade|esquema|crença|crenca|excesso|déficit|deficit|habilidade|diagnóstico|diagnostico|emoç|emoc|comportamento/i.test(label);
+  const [showBoard, setShowBoard] = useState(autoOpenBoard);
   const pciActions = React.useContext(PciFieldContext);
 
   const isFilling = pciActions?.fillingLabel === label;
@@ -1656,25 +1660,43 @@ function SuggestionTextArea({
   const fieldSuggestions = isGrouped && groups 
     ? groups.flatMap(g => g.items) 
     : (suggestions || []);
-  
-  const handleSelect = (s: any) => {
-    const name = typeof s === 'string' ? s : s.name;
-    const currentValues = (value || '').split('; ').map(v => v.trim()).filter(Boolean);
-    
-    if (currentValues.includes(name)) {
-      setShowSuggestions(false);
+
+  const currentValues = (value || '')
+    .split(';')
+    .map(v => v.trim())
+    .filter(Boolean);
+
+  const handleToggleItem = (name: string, rawItem?: any) => {
+    const existsIdx = currentValues.findIndex(v => v.toLowerCase() === name.toLowerCase());
+    if (existsIdx >= 0) {
+      const updated = currentValues.filter((_, i) => i !== existsIdx);
+      onChange(updated.join('; '));
       return;
     }
-
-    const newValue = value ? `${value}; ${name}` : name;
-    onChange(newValue);
-    if (onSelect) onSelect(s);
-    setShowSuggestions(false);
+    const updated = [...currentValues, name];
+    onChange(updated.join('; '));
+    if (onSelect && rawItem) onSelect(rawItem);
   };
+
+  const boardGroups = isGrouped && groups
+    ? groups.map(g => ({
+        label: g.label,
+        colorClass: g.color,
+        items: g.items
+      }))
+    : undefined;
+
+  const accentColor = /esquema/i.test(label)
+    ? 'amber'
+    : /déficit|deficit|habilidade/i.test(label)
+      ? 'emerald'
+      : /excesso/i.test(label)
+        ? 'rose'
+        : 'primary';
 
   return (
     <div className={cn("space-y-2 relative", className)}>
-      <div className="flex justify-between items-center px-1 mb-1.5 flex-wrap gap-1.5">
+      <div className="flex justify-between items-center px-1 mb-1 flex-wrap gap-1.5">
         <label className="text-[10px] font-black uppercase tracking-widest text-text-dim truncate">{label}</label>
         <div className="inline-flex items-center bg-bg-card/90 border border-border-subtle rounded-xl p-0.5 shadow-sm shrink-0">
           {pciActions && (
@@ -1705,17 +1727,17 @@ function SuggestionTextArea({
           )}
           <button 
             type="button"
-            onClick={() => setShowSuggestions(!showSuggestions)}
+            onClick={() => setShowBoard(!showBoard)}
             className={cn(
               "px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer",
-              showSuggestions
+              showBoard
                 ? "bg-primary text-bg-deep font-black shadow-sm"
                 : "text-text-dim hover:text-text-main hover:bg-white/5"
             )}
-            title="Abrir catálogo de sugestões clínicas"
+            title="Exibir/ocultar quadro único de seleção rápida"
           >
-            <ListFilter size={11} className={showSuggestions ? "text-bg-deep" : "text-text-dim/60"} />
-            <span>{showSuggestions ? 'Fechar' : 'Sugestões'}</span>
+            <ListFilter size={11} className={showBoard ? "text-bg-deep" : "text-text-dim/60"} />
+            <span>{showBoard ? 'Ocultar Quadro' : 'Quadro Único'}</span>
           </button>
         </div>
       </div>
@@ -1725,87 +1747,22 @@ function SuggestionTextArea({
         value={value || ''}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full bg-bg-sidebar border border-border-subtle text-text-main text-xs font-semibold rounded-2xl p-4 focus:border-primary outline-none transition-all shadow-sm resize-none leading-relaxed"
+        className="w-full bg-bg-sidebar border border-border-subtle text-text-main text-xs font-semibold rounded-2xl p-3.5 focus:border-primary outline-none transition-all shadow-sm resize-none leading-relaxed"
       />
 
-      <AnimatePresence>
-        {showSuggestions && (
-          <motion.div 
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className={cn(
-              "absolute z-[60] left-0 right-0 top-full mt-1 bg-bg-card border border-border-subtle rounded-2xl shadow-2xl overflow-y-auto scroller-hide p-3",
-              isGrouped ? "max-h-96 space-y-4" : "max-h-56 p-2"
-            )}
-          >
-            {isGrouped && groups ? (
-              groups.map((group, gIdx) => (
-                <div key={gIdx} className="space-y-2 pb-3 border-b border-border-subtle/30 last:border-0 last:pb-0">
-                  <div className="flex items-center gap-2 px-1">
-                    <span className={cn(
-                      "px-2 py-0.5 text-[8px] font-black uppercase tracking-wider rounded border",
-                      group.color
-                    )}>
-                      {group.label}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {group.items.map((s, idx) => {
-                      const name = typeof s === 'string' ? s : s.name;
-                      const desc = typeof s === 'string' ? '' : s.desc;
-                      const question = typeof s === 'string' ? '' : (s as any).question;
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleSelect(s)}
-                          className="text-left p-2.5 hover:bg-bg-sidebar rounded-xl border border-border-subtle/40 hover:border-primary/30 transition-all cursor-pointer flex flex-col justify-start"
-                        >
-                          <span className="font-bold text-text-main text-[11px] mb-0.5">
-                            {name}
-                          </span>
-                          {desc && <span className="text-[9px] text-text-dim/80 leading-normal">{desc}</span>}
-                          {question && (
-                            <div className="mt-1.5 p-1.5 bg-primary/10 border border-primary/20 rounded-lg text-[9.5px] text-primary/95 leading-relaxed font-medium italic">
-                              💬 <span className="font-bold not-italic">Pergunta ao paciente:</span> "{question}"
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            ) : (
-              (suggestions || []).map((s, idx) => {
-                const name = typeof s === 'string' ? s : s.name;
-                const desc = typeof s === 'string' ? '' : s.desc;
-                const question = typeof s === 'string' ? '' : (s as any).question;
-                
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSelect(s)}
-                    className="w-full text-left px-3 py-2.5 hover:bg-bg-sidebar rounded-xl transition-colors border-b border-border-subtle/50 last:border-0 cursor-pointer"
-                  >
-                    <div className="font-bold text-text-main text-[11px] mb-0.5">
-                      {name}
-                    </div>
-                    {desc && <p className="text-[10px] text-text-dim/80 leading-normal">{desc}</p>}
-                    {question && (
-                      <div className="mt-1.5 p-1.5 bg-amber-500/10 border border-amber-500/20 rounded-lg text-[9.5px] text-amber-300/95 leading-relaxed font-medium italic">
-                        💬 <span className="font-bold not-italic text-amber-400">Pergunta investigativa ao paciente:</span> "{question}"
-                      </div>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {showBoard && (fieldSuggestions.length > 0) && (
+        <UnifiedSelectionBoard
+          title={`Quadro Único — ${label}`}
+          groups={boardGroups}
+          items={!boardGroups ? suggestions : undefined}
+          selectedValues={currentValues}
+          onToggle={handleToggleItem}
+          accent={accentColor}
+          defaultExpanded={true}
+          maxHeightClass={isGrouped ? 'max-h-72' : 'max-h-48'}
+          compact={true}
+        />
+      )}
     </div>
   );
 }
