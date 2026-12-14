@@ -7,7 +7,7 @@ import { RidEntry, AppSettings } from '../types';
 import { analyzeRid } from '../services/geminiService';
 import { generateClinicalFieldFilling, generateClinicalFieldQuestions } from '../../../services/geminiService';
 import { ClinicalQuestionsModal, QuestionItem } from '../../Common/ClinicalQuestionsModal';
-import { UnifiedSelectionBoard } from '../../Common/UnifiedSelectionBoard';
+import { ClinicalBoardWindow, ClinicalBoardTab } from '../../Common/ClinicalBoardWindow';
 import { MANUAL_EMOTIONAL_NEEDS } from '../../../data/contextualFunctionalManual';
 import { cn } from '../lib/utils';
 import { storage } from '../lib/storage';
@@ -781,7 +781,15 @@ Planejamento: ${cleanHtml(f.planejamento)}
           <h2 className="font-bold text-text-main flex items-center gap-2 text-xs uppercase tracking-wider">
             <span className="text-primary">🔍</span> Registro de Interação
           </h2>
-          <div className="flex gap-4 items-center">
+          <div className="flex gap-3 items-center flex-wrap">
+            <button
+              type="button"
+              onClick={() => setActiveSuggestionField(activeSuggestionField || 'situacao')}
+              className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/35 text-[10px] font-black text-primary uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer"
+              title="Abrir janela flutuante redimensionável com abas para Situação, Necessidade, Esquema, Emoções, Comportamento e Consequências"
+            >
+              <ListFilter size={12} /> Quadro Unificado (Abas)
+            </button>
             <button 
               onClick={() => setIsImportModalOpen(true)}
               className="text-[10px] font-black text-primary hover:text-primary-hover uppercase tracking-widest flex items-center gap-1 transition-colors cursor-pointer animate-pulse-subtle"
@@ -944,24 +952,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 className="w-full h-20 p-3 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main leading-relaxed resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30"
                 placeholder="O que aconteceu? Quem estava presente?"
               />
-              <AnimatePresence>
-                {activeSuggestionField === 'situacao' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-10 top-full left-0 right-0 mt-1 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2 max-h-40 overflow-y-auto grid grid-cols-1 gap-1"
-                  >
-                    {SITUATION_SUGGESTIONS.map(s => (
-                      <button 
-                        key={s}
-                        onClick={() => handleSelectSuggestion('situacao', s)}
-                        className="text-left px-3 py-1.5 text-[10px] font-bold text-text-main hover:bg-bg-sidebar hover:text-primary rounded-lg transition-colors cursor-pointer"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
 
             <div className="col-span-1 space-y-1.5 relative">
@@ -1030,46 +1020,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   onKeyDown={(e) => handleAddCustomTag('necessidade', e)}
                 />
               </div>
-              <UnifiedSelectionBoard
-                title="Quadro Infográfico — Todas as Necessidades Emocionais"
-                subtitle="Organizadas por fase de vida e Manual THP (Poubel & Rodrigues). Clique para marcar ou desmarcar múltiplas necessidades."
-                accent="primary"
-                isOpen={activeSuggestionField === 'necessidade'}
-                onClose={() => setActiveSuggestionField(null)}
-                selectedValues={formData.necessidade}
-                onToggle={(name) => {
-                  setFormData(prev => {
-                    const current = prev.necessidade || [];
-                    const exists = current.some(v => v.split(':')[0].trim().toLowerCase() === name.toLowerCase());
-                    return {
-                      ...prev,
-                      necessidade: exists
-                        ? current.filter(v => v.split(':')[0].trim().toLowerCase() !== name.toLowerCase())
-                        : [...current, name]
-                    };
-                  });
-                }}
-                groups={[
-                  ...[
-                    { key: "Necessidades Infantis", label: "Infantis", color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
-                    { key: "Necessidades Conjugais", label: "Conjugais", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
-                    { key: "Necessidades Parentais", label: "Parentais", color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
-                    { key: "Necessidades Adultas", label: "Adultas", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" }
-                  ].map(g => {
-                    const gd = NEEDS_DATA.find(c => c.category === g.key);
-                    return {
-                      label: g.label,
-                      colorClass: g.color,
-                      items: ((gd as any)?.items || gd?.needs || [])
-                    };
-                  }),
-                  {
-                    label: "Manual THP (28 Necessidades)",
-                    colorClass: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
-                    items: MANUAL_EMOTIONAL_NEEDS.map(n => ({ name: n.name, desc: n.definition }))
-                  }
-                ]}
-              />
             </div>
             
             <div className="col-span-1 space-y-1.5 relative">
@@ -1138,32 +1088,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   onKeyDown={(e) => handleAddCustomTag('esquema', e)}
                 />
               </div>
-              <UnifiedSelectionBoard
-                title="Quadro Infográfico — 18 Esquemas Iniciais Desadaptativos (5 Domínios)"
-                subtitle="Visualize todos os 5 domínios de Jeffrey Young de uma só vez, com definições e perguntas clínicas."
-                accent="amber"
-                isOpen={activeSuggestionField === 'esquema'}
-                onClose={() => setActiveSuggestionField(null)}
-                selectedValues={formData.esquema}
-                onToggle={(name) => {
-                  setFormData(prev => {
-                    const current = prev.esquema || [];
-                    const exists = current.some(v => v.split(':')[0].trim().toLowerCase() === name.toLowerCase());
-                    return {
-                      ...prev,
-                      esquema: exists
-                        ? current.filter(v => v.split(':')[0].trim().toLowerCase() !== name.toLowerCase())
-                        : [...current, name]
-                    };
-                  });
-                }}
-                groups={SCHEMAS_DATA.map(d => ({
-                  label: d.domain,
-                  subtitle: d.description,
-                  colorClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
-                  items: d.schemas.map(s => ({ name: s.name, desc: s.definition, question: s.question }))
-                }))}
-              />
             </div>
 
             <div className="col-span-2 space-y-1.5 relative">
@@ -1214,25 +1138,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 onChange={handleChange}
                 className="w-full h-20 p-3 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main italic leading-relaxed resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30"
                 placeholder="O que passou pela sua cabeça?"
-              />
-              <UnifiedSelectionBoard
-                title="Quadro Infográfico — Distorções Cognitivas"
-                subtitle="Selecione as distorções cognitivas identificadas no pensamento automático."
-                accent="rose"
-                isOpen={activeSuggestionField === 'pensamento'}
-                onClose={() => setActiveSuggestionField(null)}
-                selectedValues={COGNITIVE_DISTORTIONS.map(d => d.name).filter(name => (formData.pensamento || '').includes(`[Distorção: ${name}]`))}
-                items={COGNITIVE_DISTORTIONS.map(d => ({ name: d.name, desc: d.description }))}
-                onToggle={(name) => {
-                  setFormData(prev => {
-                    const tag = `[Distorção: ${name}]`;
-                    const current = prev.pensamento || '';
-                    if (current.includes(tag)) {
-                      return { ...prev, pensamento: current.replace(tag, '').replace(/\n{2,}/g, '\n').trim() };
-                    }
-                    return { ...prev, pensamento: current.trim() ? `${current.trim()}\n${tag}` : tag };
-                  });
-                }}
               />
             </div>
 
@@ -1295,25 +1200,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   />
                 </div>
               </div>
-              <UnifiedSelectionBoard
-                title="Quadro Infográfico — Emoções Básicas e Sintomas Físicos"
-                subtitle="Visualize todas as emoções e seus correlatos somáticos típicos."
-                accent="cyan"
-                showSearch={false}
-                isOpen={activeSuggestionField === 'emocao'}
-                onClose={() => setActiveSuggestionField(null)}
-                selectedValues={formData.emocao.name ? [formData.emocao.name] : []}
-                items={BASIC_EMOTIONS.map(e => ({ name: e.name, desc: e.symptoms }))}
-                onToggle={(name) => {
-                  setFormData(prev => ({
-                    ...prev,
-                    emocao: {
-                      ...prev.emocao,
-                      name: prev.emocao.name === name ? '' : name
-                    }
-                  }));
-                }}
-              />
               {formData.emocao.name && (
                 <div className="mt-1 p-2 bg-primary/5 border border-primary/10 rounded-lg text-[9px] text-text-dim leading-relaxed">
                   <span className="font-bold text-primary block mb-0.5">Sintomas Físicos Típicos:</span>
@@ -1371,24 +1257,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 className="w-full h-[52px] p-2.5 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30 overflow-y-auto"
                 placeholder="Ação tomada..."
               />
-              <AnimatePresence>
-                {activeSuggestionField === 'comportamento' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-10 bottom-full left-0 right-0 mb-2 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2 max-h-48 overflow-y-auto grid grid-cols-1 gap-1"
-                  >
-                    {((Array.isArray(BEHAVIOR_SUGGESTIONS) ? BEHAVIOR_SUGGESTIONS : [...(BEHAVIOR_SUGGESTIONS.maladaptive || []), ...(BEHAVIOR_SUGGESTIONS.adaptive || [])]) as string[]).map(b => (
-                      <button 
-                        key={b}
-                        onClick={() => handleSelectSuggestion('comportamento', b)}
-                        className="text-left px-3 py-1.5 text-[10px] font-bold text-text-main hover:bg-bg-sidebar hover:text-primary rounded-lg transition-colors cursor-pointer"
-                      >
-                        {b}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
             
             <div className="col-span-1 space-y-1.5 relative">
@@ -1440,24 +1308,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 className="w-full h-16 p-3 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main leading-relaxed resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30"
                 placeholder="Impacto imediato..."
               />
-              <AnimatePresence>
-                {activeSuggestionField === 'consequenciasCurtoPrazo' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-10 top-full left-0 right-0 mt-1 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2 max-h-40 overflow-y-auto grid grid-cols-1 gap-1"
-                  >
-                    {CONSEQUENCE_SUGGESTIONS.shortTerm.map(s => (
-                      <button 
-                        key={s}
-                        onClick={() => handleSelectSuggestion('consequenciasCurtoPrazo', s)}
-                        className="text-left px-3 py-1.5 text-[10px] font-bold text-text-main hover:bg-bg-sidebar hover:text-primary rounded-lg transition-colors cursor-pointer"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
 
             <div className="col-span-1 space-y-1.5 relative">
@@ -1509,24 +1359,6 @@ Planejamento: ${cleanHtml(f.planejamento)}
                 className="w-full h-16 p-3 bg-bg-deep border border-border-subtle rounded-xl text-xs font-semibold text-text-main leading-relaxed resize-none focus:outline-none focus:border-primary transition-all placeholder:text-text-dim/30"
                 placeholder="Impacto futuro..."
               />
-              <AnimatePresence>
-                {activeSuggestionField === 'consequenciasLongoPrazo' && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="absolute z-10 top-full left-0 right-0 mt-1 bg-bg-card border border-border-subtle shadow-2xl rounded-2xl p-2 max-h-40 overflow-y-auto grid grid-cols-1 gap-1"
-                  >
-                    {CONSEQUENCE_SUGGESTIONS.longTerm.map(s => (
-                      <button 
-                        key={s}
-                        onClick={() => handleSelectSuggestion('consequenciasLongoPrazo', s)}
-                        className="text-left px-3 py-1.5 text-[10px] font-bold text-text-main hover:bg-bg-sidebar hover:text-primary rounded-lg transition-colors cursor-pointer"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
           </div>
 
@@ -1785,6 +1617,200 @@ Planejamento: ${cleanHtml(f.planejamento)}
           </motion.div>
         </div>
       )}
+
+      {/* JANELA FLUTUANTE REDIMENSIONÁVEL UNIFICADA EM ABAS (RID COMPLETO) */}
+      <ClinicalBoardWindow
+        isOpen={activeSuggestionField !== null}
+        onClose={() => setActiveSuggestionField(null)}
+        title="Quadro Infográfico Unificado — RID Inteligente"
+        activeTabId={activeSuggestionField || 'situacao'}
+        onTabChange={(id) => setActiveSuggestionField(id as any)}
+        tabs={([
+          {
+            id: 'situacao',
+            label: '1. Situação Ocorrente',
+            shortLabel: '1. Situação',
+            subtitle: 'Selecione situações gatilho comuns para compor o contexto do episódio.',
+            accent: 'primary',
+            items: SITUATION_SUGGESTIONS,
+            selectedValues: (formData.situacao || '').split('\n').map(s => s.trim()).filter(Boolean),
+            onToggle: (name) => {
+              setFormData(prev => {
+                const lines = (prev.situacao || '').split('\n').map(s => s.trim()).filter(Boolean);
+                const exists = lines.some(l => l.toLowerCase() === name.toLowerCase());
+                const next = exists ? lines.filter(l => l.toLowerCase() !== name.toLowerCase()) : [...lines, name];
+                return { ...prev, situacao: next.join('\n') };
+              });
+            }
+          },
+          {
+            id: 'necessidade',
+            label: '2. Necessidades Emocionais',
+            shortLabel: '2. Necessidade',
+            subtitle: 'Organizadas por fase de vida e Manual THP (Poubel & Rodrigues).',
+            accent: 'primary',
+            selectedValues: formData.necessidade,
+            onToggle: (name) => {
+              setFormData(prev => {
+                const current = prev.necessidade || [];
+                const exists = current.some(v => v.split(':')[0].trim().toLowerCase() === name.toLowerCase());
+                return {
+                  ...prev,
+                  necessidade: exists
+                    ? current.filter(v => v.split(':')[0].trim().toLowerCase() !== name.toLowerCase())
+                    : [...current, name]
+                };
+              });
+            },
+            groups: [
+              ...[
+                { key: "Necessidades Infantis", label: "Infantis", color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
+                { key: "Necessidades Conjugais", label: "Conjugais", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
+                { key: "Necessidades Parentais", label: "Parentais", color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
+                { key: "Necessidades Adultas", label: "Adultas", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" }
+              ].map(g => {
+                const gd = NEEDS_DATA.find(c => c.category === g.key);
+                return {
+                  label: g.label,
+                  colorClass: g.color,
+                  items: ((gd as any)?.items || gd?.needs || [])
+                };
+              }),
+              {
+                label: "Manual THP (28 Necessidades)",
+                colorClass: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
+                items: MANUAL_EMOTIONAL_NEEDS.map(n => ({ name: n.name, desc: n.definition }))
+              }
+            ]
+          },
+          {
+            id: 'esquema',
+            label: '3. Esquemas Iniciais Desadaptativos (18)',
+            shortLabel: '3. Esquema',
+            subtitle: 'Todos os 5 domínios de Jeffrey Young com definições e perguntas clínicas.',
+            accent: 'amber',
+            selectedValues: formData.esquema,
+            onToggle: (name) => {
+              setFormData(prev => {
+                const current = prev.esquema || [];
+                const exists = current.some(v => v.split(':')[0].trim().toLowerCase() === name.toLowerCase());
+                return {
+                  ...prev,
+                  esquema: exists
+                    ? current.filter(v => v.split(':')[0].trim().toLowerCase() !== name.toLowerCase())
+                    : [...current, name]
+                };
+              });
+            },
+            groups: SCHEMAS_DATA.map(d => ({
+              label: d.domain,
+              subtitle: d.description,
+              colorClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+              items: d.schemas.map(s => ({ name: s.name, desc: s.definition, question: s.question }))
+            }))
+          },
+          {
+            id: 'pensamento',
+            label: '4. Pensamentos & Distorções Cognitivas',
+            shortLabel: '4. Pensamentos',
+            subtitle: 'Marque as distorções cognitivas presentes no pensamento automático.',
+            accent: 'rose',
+            selectedValues: COGNITIVE_DISTORTIONS.map(d => d.name).filter(name => (formData.pensamento || '').includes(`[Distorção: ${name}]`)),
+            items: COGNITIVE_DISTORTIONS.map(d => ({ name: d.name, desc: d.description })),
+            onToggle: (name) => {
+              setFormData(prev => {
+                const tag = `[Distorção: ${name}]`;
+                const current = prev.pensamento || '';
+                if (current.includes(tag)) {
+                  return { ...prev, pensamento: current.replace(tag, '').replace(/\n{2,}/g, '\n').trim() };
+                }
+                return { ...prev, pensamento: current.trim() ? `${current.trim()}\n${tag}` : tag };
+              });
+            }
+          },
+          {
+            id: 'emocao',
+            label: '5. Emoções & Sintomas Físicos',
+            shortLabel: '5. Emoções',
+            subtitle: 'Selecione a emoção predominante e visualize seus correlatos somáticos.',
+            accent: 'cyan',
+            showSearch: false,
+            selectedValues: formData.emocao.name ? [formData.emocao.name] : [],
+            items: BASIC_EMOTIONS.map(e => ({ name: e.name, desc: e.symptoms })),
+            onToggle: (name) => {
+              setFormData(prev => ({
+                ...prev,
+                emocao: {
+                  ...prev.emocao,
+                  name: prev.emocao.name === name ? '' : name
+                }
+              }));
+            }
+          },
+          {
+            id: 'comportamento',
+            label: '6. Resposta Comportamental',
+            shortLabel: '6. Comportamento',
+            subtitle: 'Comportamentos desadaptativos (esquiva/excesso) e adaptativos (habilidades).',
+            accent: 'emerald',
+            selectedValues: (formData.comportamento || '').split('\n').map(s => s.trim()).filter(Boolean),
+            onToggle: (name) => {
+              setFormData(prev => {
+                const lines = (prev.comportamento || '').split('\n').map(s => s.trim()).filter(Boolean);
+                const exists = lines.some(l => l.toLowerCase() === name.toLowerCase());
+                const next = exists ? lines.filter(l => l.toLowerCase() !== name.toLowerCase()) : [...lines, name];
+                return { ...prev, comportamento: next.join('\n') };
+              });
+            },
+            groups: [
+              {
+                label: 'Comportamentos Desadaptativos / Esquiva',
+                colorClass: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
+                items: BEHAVIOR_SUGGESTIONS.maladaptive
+              },
+              {
+                label: 'Comportamentos Adaptativos / Habilidades',
+                colorClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                items: BEHAVIOR_SUGGESTIONS.adaptive
+              }
+            ]
+          },
+          {
+            id: 'consequenciasCurtoPrazo',
+            label: '7. Consequências de Curto Prazo',
+            shortLabel: '7. Curto Prazo',
+            subtitle: 'Reforçadores imediatos (R- / R+) e impacto logo após a ação.',
+            accent: 'amber',
+            items: CONSEQUENCE_SUGGESTIONS.shortTerm,
+            selectedValues: (formData.consequenciasCurtoPrazo || '').split('\n').map(s => s.trim()).filter(Boolean),
+            onToggle: (name) => {
+              setFormData(prev => {
+                const lines = (prev.consequenciasCurtoPrazo || '').split('\n').map(s => s.trim()).filter(Boolean);
+                const exists = lines.some(l => l.toLowerCase() === name.toLowerCase());
+                const next = exists ? lines.filter(l => l.toLowerCase() !== name.toLowerCase()) : [...lines, name];
+                return { ...prev, consequenciasCurtoPrazo: next.join('\n') };
+              });
+            }
+          },
+          {
+            id: 'consequenciasLongoPrazo',
+            label: '8. Consequências de Longo Prazo',
+            shortLabel: '8. Longo Prazo',
+            subtitle: 'Custos cumulativos, armadilhas de reforço e perpetuação do esquema.',
+            accent: 'rose',
+            items: CONSEQUENCE_SUGGESTIONS.longTerm,
+            selectedValues: (formData.consequenciasLongoPrazo || '').split('\n').map(s => s.trim()).filter(Boolean),
+            onToggle: (name) => {
+              setFormData(prev => {
+                const lines = (prev.consequenciasLongoPrazo || '').split('\n').map(s => s.trim()).filter(Boolean);
+                const exists = lines.some(l => l.toLowerCase() === name.toLowerCase());
+                const next = exists ? lines.filter(l => l.toLowerCase() !== name.toLowerCase()) : [...lines, name];
+                return { ...prev, consequenciasLongoPrazo: next.join('\n') };
+              });
+            }
+          }
+        ] as ClinicalBoardTab[])}
+      />
 
       {/* MODAL DE PERGUNTAS SOCRÁTICAS (TCC 4ª GERAÇÃO) */}
       <ClinicalQuestionsModal

@@ -27,6 +27,7 @@ import { PatientData, PciRecord, PciPhase } from './types';
 import { analyzePciAssessment, generateClinicalFieldFilling, generateClinicalFieldQuestions } from '../../services/geminiService';
 import { ClinicalQuestionsModal, QuestionItem } from '../Common/ClinicalQuestionsModal';
 import { UnifiedSelectionBoard } from '../Common/UnifiedSelectionBoard';
+import { ClinicalBoardWindow, ClinicalBoardTab } from '../Common/ClinicalBoardWindow';
 import { MANUAL_EMOTIONAL_NEEDS } from '../../data/contextualFunctionalManual';
 import { exportToHtml } from './utils/export';
 import { cn } from '../../lib/utils';
@@ -43,6 +44,7 @@ import { HistoryView } from './components/HistoryView';
 export interface PciFieldContextType {
   onFillField: (label: string, currentValue: string | undefined, onChange: (v: string) => void, fieldSuggestions?: any[]) => void;
   onAskField: (label: string, fieldSuggestions?: any[]) => void;
+  onOpenUnifiedTab?: (tabId: string) => void;
   fillingLabel: string | null;
   askingLabel: string | null;
 }
@@ -61,6 +63,7 @@ export default function PlanoClinicoIntegradoApp({ activePatientId, lockPatient 
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
+  const [unifiedBoardTab, setUnifiedBoardTab] = useState<string | null>(null);
   
   // Single form state
   const [formState, setFormState] = useState<Omit<PciRecord, 'id' | 'createdAt'>>({
@@ -908,6 +911,15 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
         <div className="flex items-center gap-3">
           {activeTab === 'test' && !currentResult && selectedPatientId && (
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setUnifiedBoardTab(unifiedBoardTab || 'situacao')}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 rounded-xl text-[9px] font-black uppercase tracking-widest text-cyan-300 transition-all cursor-pointer"
+                title="Abrir janela flutuante redimensionável com abas (Situação, Necessidade, Esquema, Emoções, Comportamento e Consequências)"
+              >
+                <ListFilter size={11} /> Quadro Unificado (Abas)
+              </button>
+
               <button 
                 onClick={handleSimulate}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/5 hover:bg-primary/10 border border-primary/20 hover:border-primary/45 rounded-xl text-[9px] font-black uppercase tracking-widest text-primary transition-all cursor-pointer animate-pulse"
@@ -997,7 +1009,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
           <div className="w-full flex-1 flex flex-col overflow-auto">
             {/* Form Tab Panel */}
             <div className={cn("w-full flex-1 flex flex-col overflow-auto", (activeTab === 'test' && !currentResult) ? "block" : "hidden")}>
-              <PciFieldContext.Provider value={{ onFillField: handleContextFill, onAskField: handleContextAsk, fillingLabel, askingLabel }}>
+              <PciFieldContext.Provider value={{ onFillField: handleContextFill, onAskField: handleContextAsk, onOpenUnifiedTab: (tabId) => setUnifiedBoardTab(tabId), fillingLabel, askingLabel }}>
                 <div className="flex flex-1 overflow-auto w-full relative">
                   {/* LEFT SCROLLABLE FORM COLUMN */}
                   <div className="flex-1 overflow-y-auto bg-bg-deep p-6 md:p-8 scroller-hide select-text">
@@ -1183,6 +1195,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                               value={formState.ridSituacao} 
                               onChange={v => setFormState(p => ({ ...p, ridSituacao: v }))} 
                               suggestions={TCC_CONCEPTS.RID_Contextos}
+                              unifiedTabId="situacao"
                               rows={2} 
                               placeholder="Onde? Quando? Com quem?" 
                             />
@@ -1191,6 +1204,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                               value={formState.ridPensamento} 
                               onChange={v => setFormState(p => ({ ...p, ridPensamento: v }))} 
                               suggestions={TCC_CONCEPTS.RID_Pensamentos}
+                              unifiedTabId="pensamento"
                               rows={2} 
                               placeholder="O que passou pela cabeça na hora?" 
                             />
@@ -1200,6 +1214,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                                 value={formState.ridEmocao} 
                                 onChange={v => setFormState(p => ({ ...p, ridEmocao: v }))} 
                                 suggestions={TCC_CONCEPTS.RID_Emocoes}
+                                unifiedTabId="emocao"
                                 rows={2} 
                                 placeholder="Medo, ansiedade, aperto no peito..." 
                               />
@@ -1215,6 +1230,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                               value={formState.ridComportamento} 
                               onChange={v => setFormState(p => ({ ...p, ridComportamento: v }))} 
                               suggestions={TCC_CONCEPTS.RID_Comportamentos}
+                              unifiedTabId="comportamento"
                               rows={2} 
                               placeholder="O que o paciente fez?" 
                             />
@@ -1224,6 +1240,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                                 value={formState.ridConsequencias} 
                                 onChange={v => setFormState(p => ({ ...p, ridConsequencias: v }))} 
                                 suggestions={TCC_CONCEPTS.RID_ConsequenciasCP}
+                                unifiedTabId="consequenciasCurtoPrazo"
                                 rows={2} 
                                 placeholder="Alívio rápido? Fuga? Esquiva?" 
                               />
@@ -1232,6 +1249,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                                 value={formState.ridConsequenciasLP} 
                                 onChange={v => setFormState(p => ({ ...p, ridConsequenciasLP: v }))} 
                                 suggestions={TCC_CONCEPTS.RID_ConsequenciasLP}
+                                unifiedTabId="consequenciasLongoPrazo"
                                 rows={2} 
                                 placeholder="Prejuízos no trabalho, manutenção do medo, isolamento..." 
                               />
@@ -1265,6 +1283,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                               value={formState.necessidadesIdentificadas} 
                               onChange={v => setFormState(p => ({ ...p, necessidadesIdentificadas: v }))} 
                               suggestions={[]}
+                              unifiedTabId="necessidade"
                               isGrouped={true}
                               groups={[
                                 { category: "Necessidades Infantis", label: "Infantis", color: "text-blue-400 bg-blue-500/10 border-blue-500/20", items: TCC_CONCEPTS.NecessidadesInfantis },
@@ -1283,6 +1302,7 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                               value={formState.esquemasCognitivos} 
                               onChange={v => setFormState(p => ({ ...p, esquemasCognitivos: v }))} 
                               suggestions={TCC_CONCEPTS.Esquemas}
+                              unifiedTabId="esquema"
                               onSelect={handleSelectSchema}
                               placeholder="Selecione esquemas do jovem terapeuta..."
                             />
@@ -1599,6 +1619,118 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
         </div>
       )}
 
+      {/* JANELA FLUTUANTE REDIMENSIONÁVEL UNIFICADA EM ABAS (PCI) */}
+      <ClinicalBoardWindow
+        isOpen={unifiedBoardTab !== null}
+        onClose={() => setUnifiedBoardTab(null)}
+        title="Quadro Infográfico Unificado — Plano Clínico Integrado (PCI)"
+        activeTabId={unifiedBoardTab || 'situacao'}
+        onTabChange={(id) => setUnifiedBoardTab(id)}
+        tabs={(() => {
+          const toggleSemicolonField = (fieldKey: keyof typeof formState, name: string, rawItem?: any, extraOnSelect?: (s: any) => void) => {
+            setFormState(prev => {
+              const current = String(prev[fieldKey] || '').split(';').map(v => v.trim()).filter(Boolean);
+              const exists = current.some(v => v.toLowerCase() === name.toLowerCase());
+              const next = exists ? current.filter(v => v.toLowerCase() !== name.toLowerCase()) : [...current, name];
+              return { ...prev, [fieldKey]: next.join('; ') };
+            });
+            if (extraOnSelect && rawItem) extraOnSelect(rawItem);
+          };
+          const splitSemicolon = (val?: string) => (val || '').split(';').map(v => v.trim()).filter(Boolean);
+
+          return [
+            {
+              id: 'situacao',
+              label: '1. Situação (Contexto)',
+              shortLabel: '1. Situação',
+              subtitle: 'Contextos e gatilhos comuns para a análise funcional (RID no PCI).',
+              accent: 'primary',
+              items: TCC_CONCEPTS.RID_Contextos,
+              selectedValues: splitSemicolon(formState.ridSituacao),
+              onToggle: (name) => toggleSemicolonField('ridSituacao', name)
+            },
+            {
+              id: 'necessidade',
+              label: '2. Necessidades Emocionais',
+              shortLabel: '2. Necessidade',
+              subtitle: 'Necessidades insatisfeitas por fase de vida, Manual THP, 6D e 5P.',
+              accent: 'primary',
+              selectedValues: splitSemicolon(formState.necessidadesIdentificadas),
+              onToggle: (name) => toggleSemicolonField('necessidadesIdentificadas', name),
+              groups: [
+                { label: "Infantis", colorClass: "text-blue-400 bg-blue-500/10 border-blue-500/20", items: TCC_CONCEPTS.NecessidadesInfantis },
+                { label: "Conjugais", colorClass: "text-pink-400 bg-pink-500/10 border-pink-500/20", items: TCC_CONCEPTS.NecessidadesConjugais },
+                { label: "Parentais", colorClass: "text-purple-400 bg-purple-500/10 border-purple-500/20", items: TCC_CONCEPTS.NecessidadesParentais },
+                { label: "Adultas", colorClass: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20", items: TCC_CONCEPTS.NecessidadesAdultas },
+                { label: "Manual THP (28 Necessidades)", colorClass: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20", items: MANUAL_EMOTIONAL_NEEDS.map(n => ({ name: n.name, desc: n.definition })) },
+                { label: "Dimensões da Vida (6D)", colorClass: "text-amber-400 bg-amber-500/10 border-amber-500/20", items: TCC_CONCEPTS.DimensoesVida },
+                { label: "5P's da Felicidade", colorClass: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20", items: TCC_CONCEPTS.PsFelicidade }
+              ]
+            },
+            {
+              id: 'esquema',
+              label: '3. Esquemas Cognitivos Disfuncionais',
+              shortLabel: '3. Esquema',
+              subtitle: 'Selecione os esquemas ativados; crenças associadas podem ser populadas automaticamente.',
+              accent: 'amber',
+              items: TCC_CONCEPTS.Esquemas,
+              selectedValues: splitSemicolon(formState.esquemasCognitivos),
+              onToggle: (name, raw) => toggleSemicolonField('esquemasCognitivos', name, raw, handleSelectSchema)
+            },
+            {
+              id: 'pensamento',
+              label: '4. Pensamento Automático',
+              shortLabel: '4. Pensamento',
+              subtitle: 'Pensamentos automáticos típicos e padrões cognitivos.',
+              accent: 'rose',
+              items: TCC_CONCEPTS.RID_Pensamentos,
+              selectedValues: splitSemicolon(formState.ridPensamento),
+              onToggle: (name) => toggleSemicolonField('ridPensamento', name)
+            },
+            {
+              id: 'emocao',
+              label: '5. Emoções (Sentimentos & Fisiologia)',
+              shortLabel: '5. Emoções',
+              subtitle: 'Selecione os estados emocionais e reações fisiológicas predominantes.',
+              accent: 'cyan',
+              items: TCC_CONCEPTS.RID_Emocoes,
+              selectedValues: splitSemicolon(formState.ridEmocao),
+              onToggle: (name) => toggleSemicolonField('ridEmocao', name)
+            },
+            {
+              id: 'comportamento',
+              label: '6. Comportamento (Reação Motora)',
+              shortLabel: '6. Comportamento',
+              subtitle: 'Respostas comportamentais observáveis emitidas diante da situação.',
+              accent: 'emerald',
+              items: TCC_CONCEPTS.RID_Comportamentos,
+              selectedValues: splitSemicolon(formState.ridComportamento),
+              onToggle: (name) => toggleSemicolonField('ridComportamento', name)
+            },
+            {
+              id: 'consequenciasCurtoPrazo',
+              label: '7. Consequências Imediatas (Curto Prazo)',
+              shortLabel: '7. Curto Prazo',
+              subtitle: 'Ganhos imediatos, alívio por esquiva (R-) ou reforço momentâneo.',
+              accent: 'amber',
+              items: TCC_CONCEPTS.RID_ConsequenciasCP,
+              selectedValues: splitSemicolon(formState.ridConsequencias),
+              onToggle: (name) => toggleSemicolonField('ridConsequencias', name)
+            },
+            {
+              id: 'consequenciasLongoPrazo',
+              label: '8. Consequências a Longo Prazo',
+              shortLabel: '8. Longo Prazo',
+              subtitle: 'Custos cumulativos, prejuízos funcionais e manutenção do quadro.',
+              accent: 'rose',
+              items: TCC_CONCEPTS.RID_ConsequenciasLP,
+              selectedValues: splitSemicolon(formState.ridConsequenciasLP),
+              onToggle: (name) => toggleSemicolonField('ridConsequenciasLP', name)
+            }
+          ] as ClinicalBoardTab[];
+        })()}
+      />
+
       <Toaster 
         position="bottom-right"
         toastOptions={{
@@ -1637,7 +1769,8 @@ function SuggestionTextArea({
   rows = 3, 
   className,
   isGrouped,
-  groups
+  groups,
+  unifiedTabId
 }: { 
   label: string, 
   value?: string, 
@@ -1648,7 +1781,8 @@ function SuggestionTextArea({
   rows?: number, 
   className?: string,
   isGrouped?: boolean,
-  groups?: Array<{ category: string, label: string, color: string, items: any[] }>
+  groups?: Array<{ category: string, label: string, color: string, items: any[] }>,
+  unifiedTabId?: string
 }) {
   const [showBoard, setShowBoard] = useState(false);
   const pciActions = React.useContext(PciFieldContext);
@@ -1726,17 +1860,23 @@ function SuggestionTextArea({
           )}
           <button 
             type="button"
-            onClick={() => setShowBoard(true)}
+            onClick={() => {
+              if (unifiedTabId && pciActions?.onOpenUnifiedTab) {
+                pciActions.onOpenUnifiedTab(unifiedTabId);
+              } else {
+                setShowBoard(true);
+              }
+            }}
             className={cn(
               "px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer",
               showBoard
                 ? "bg-primary text-bg-deep font-black shadow-sm"
                 : "text-text-dim hover:text-text-main hover:bg-white/5"
             )}
-            title="Abrir quadro infográfico flutuante com todas as opções"
+            title={unifiedTabId ? "Abrir janela flutuante redimensionável com todas as abas (Situação, Necessidade, Esquema, Emoções, Comportamento e Consequências)" : "Abrir quadro infográfico flutuante com todas as opções"}
           >
             <ListFilter size={11} className={showBoard ? "text-bg-deep" : "text-text-dim/60"} />
-            <span>Quadro Infográfico</span>
+            <span>{unifiedTabId ? 'Quadro (Abas)' : 'Quadro Infográfico'}</span>
           </button>
         </div>
       </div>

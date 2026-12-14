@@ -10,7 +10,8 @@ import {
   Edit2, 
   Brain, 
   X,
-  ClipboardCheck
+  ClipboardCheck,
+  ListFilter
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DfcSituation, PatientData, DfcRecord } from './types';
@@ -20,6 +21,17 @@ import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
 import { dbWrapper } from './lib/dfcDbWrapper';
 import { Toaster, toast } from 'react-hot-toast';
+import { ClinicalBoardWindow, ClinicalBoardTab } from '../Common/ClinicalBoardWindow';
+import { MANUAL_EMOTIONAL_NEEDS } from '../../data/contextualFunctionalManual';
+import {
+  SCHEMAS_DATA,
+  NEEDS_DATA,
+  BASIC_EMOTIONS,
+  COGNITIVE_DISTORTIONS,
+  SITUATION_SUGGESTIONS,
+  BEHAVIOR_SUGGESTIONS,
+  CONSEQUENCE_SUGGESTIONS
+} from '../RidInteligente/constants';
 
 // Helper components
 import { ResultView } from './components/ResultView';
@@ -51,6 +63,7 @@ export default function DfcAssistidoApp({ activePatientId, lockPatient = false, 
   const [sitEmotion, setSitEmotion] = useState<string>('');
   const [sitBehavior, setSitBehavior] = useState<string>('');
   const [editingSitIdx, setEditingSitIdx] = useState<number | null>(null);
+  const [unifiedBoardTab, setUnifiedBoardTab] = useState<string | null>(null);
 
   const [assessments, setAssessments] = useState<DfcRecord[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -497,17 +510,27 @@ Situação ${idx + 1}: ${s.situation}
                     <div className="flex-1 flex flex-col overflow-auto bg-bg-deep">
                       {/* Situation Form Container */}
                       <div className="p-6 border-b border-border-subtle bg-bg-sidebar/5 shrink-0">
-                        <h3 className="text-xs font-black text-text-dim uppercase tracking-widest mb-3 flex items-center gap-2">
-                          {editingSitIdx !== null ? (
-                            <>
-                              <Edit2 size={14} className="text-[#6366f1]" /> Editar Situação Típica
-                            </>
-                          ) : (
-                            <>
-                              <Plus size={14} className="text-[#6366f1]" /> Mapear Situação Típica
-                            </>
-                          )}
-                        </h3>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                          <h3 className="text-xs font-black text-text-dim uppercase tracking-widest flex items-center gap-2">
+                            {editingSitIdx !== null ? (
+                              <>
+                                <Edit2 size={14} className="text-[#6366f1]" /> Editar Situação Típica
+                              </>
+                            ) : (
+                              <>
+                                <Plus size={14} className="text-[#6366f1]" /> Mapear Situação Típica
+                              </>
+                            )}
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setUnifiedBoardTab(unifiedBoardTab || 'situacao')}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 rounded-xl text-[9px] font-black uppercase tracking-widest text-cyan-300 transition-all cursor-pointer"
+                            title="Abrir janela flutuante redimensionável com abas (Situação, Necessidade, Esquema, Emoções, Comportamento e Consequências)"
+                          >
+                            <ListFilter size={11} /> Quadro Unificado (Abas)
+                          </button>
+                        </div>
                         
                         <form onSubmit={handleAddSituation} className="space-y-3">
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -698,6 +721,148 @@ Situação ${idx + 1}: ${s.situation}
           </div>
         )}
       </main>
+
+      <ClinicalBoardWindow
+        isOpen={unifiedBoardTab !== null}
+        onClose={() => setUnifiedBoardTab(null)}
+        title="Quadro Infográfico Unificado — DFC Assistido"
+        activeTabId={unifiedBoardTab || 'situacao'}
+        onTabChange={(id) => setUnifiedBoardTab(id)}
+        tabs={(() => {
+          const splitSemi = (val: string) => val.split(';').map(v => v.trim()).filter(Boolean);
+          const toggleSemi = (current: string, setter: React.Dispatch<React.SetStateAction<string>>, name: string) => {
+            const list = splitSemi(current);
+            const exists = list.some(v => v.toLowerCase() === name.toLowerCase());
+            const next = exists ? list.filter(v => v.toLowerCase() !== name.toLowerCase()) : [...list, name];
+            setter(next.join('; '));
+          };
+
+          return [
+            {
+              id: 'situacao',
+              label: '1. Situação Típica',
+              shortLabel: '1. Situação',
+              subtitle: 'Preenche diretamente o campo Situação Típica do DFC.',
+              accent: 'primary',
+              items: SITUATION_SUGGESTIONS,
+              selectedValues: splitSemi(sitDescription),
+              onToggle: (name) => toggleSemi(sitDescription, setSitDescription, name)
+            },
+            {
+              id: 'necessidade',
+              label: '2. Necessidades Emocionais (Histórico / Infância)',
+              shortLabel: '2. Necessidade',
+              subtitle: 'Registra necessidades emocionais insatisfeitas no Histórico Formativo do DFC.',
+              accent: 'primary',
+              selectedValues: splitSemi(childhoodInput),
+              onToggle: (name) => toggleSemi(childhoodInput, setChildhoodInput, name),
+              groups: [
+                ...[
+                  { key: 'Necessidades Infantis', label: 'Infantis', color: 'text-blue-400 bg-blue-500/10 border-blue-500/20' },
+                  { key: 'Necessidades Conjugais', label: 'Conjugais', color: 'text-pink-400 bg-pink-500/10 border-pink-500/20' },
+                  { key: 'Necessidades Parentais', label: 'Parentais', color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' },
+                  { key: 'Necessidades Adultas', label: 'Adultas', color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' }
+                ].map(g => {
+                  const gd = NEEDS_DATA.find(c => c.category === g.key);
+                  return {
+                    label: g.label,
+                    colorClass: g.color,
+                    items: ((gd as any)?.items || gd?.needs || [])
+                  };
+                }),
+                {
+                  label: 'Manual THP (28 Necessidades)',
+                  colorClass: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
+                  items: MANUAL_EMOTIONAL_NEEDS.map(n => ({ name: n.name, desc: n.definition }))
+                }
+              ]
+            },
+            {
+              id: 'esquema',
+              label: '3. Esquemas & Crenças Nucleares',
+              shortLabel: '3. Esquema',
+              subtitle: 'Seleciona esquemas desadaptativos diretamente no campo de Crenças / Significado.',
+              accent: 'amber',
+              selectedValues: splitSemi(beliefsInput),
+              onToggle: (name) => {
+                toggleSemi(beliefsInput, setBeliefsInput, name);
+                toggleSemi(sitMeaning, setSitMeaning, name);
+              },
+              groups: SCHEMAS_DATA.map(d => ({
+                label: d.domain,
+                subtitle: d.description,
+                colorClass: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+                items: d.schemas.map(s => ({ name: s.name, desc: s.definition, question: s.question }))
+              }))
+            },
+            {
+              id: 'pensamento',
+              label: '4. Pensamentos & Distorções',
+              shortLabel: '4. Pensamentos',
+              subtitle: 'Adiciona distorções cognitivas ao Pensamento Automático.',
+              accent: 'rose',
+              items: COGNITIVE_DISTORTIONS.map(d => ({ name: d.name, desc: d.description })),
+              selectedValues: splitSemi(sitThought),
+              onToggle: (name) => toggleSemi(sitThought, setSitThought, name)
+            },
+            {
+              id: 'emocao',
+              label: '5. Emoções & Sintomas Físicos',
+              shortLabel: '5. Emoções',
+              subtitle: 'Seleciona emoções diretamente para o campo Emoção do DFC.',
+              accent: 'cyan',
+              showSearch: false,
+              items: BASIC_EMOTIONS.map(e => ({ name: e.name, desc: e.symptoms })),
+              selectedValues: splitSemi(sitEmotion),
+              onToggle: (name) => toggleSemi(sitEmotion, setSitEmotion, name)
+            },
+            {
+              id: 'comportamento',
+              label: '6. Comportamento & Estratégias',
+              shortLabel: '6. Comportamento',
+              subtitle: 'Preenche Comportamento resultante e Estratégias Compensatórias.',
+              accent: 'emerald',
+              selectedValues: splitSemi(sitBehavior),
+              onToggle: (name) => {
+                toggleSemi(sitBehavior, setSitBehavior, name);
+                toggleSemi(strategiesInput, setStrategiesInput, name);
+              },
+              groups: [
+                {
+                  label: 'Comportamentos Desadaptativos / Esquiva',
+                  colorClass: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
+                  items: BEHAVIOR_SUGGESTIONS.maladaptive
+                },
+                {
+                  label: 'Comportamentos Adaptativos / Habilidades',
+                  colorClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                  items: BEHAVIOR_SUGGESTIONS.adaptive
+                }
+              ]
+            },
+            {
+              id: 'consequenciasCurtoPrazo',
+              label: '7. Consequências de Curto Prazo',
+              shortLabel: '7. Curto Prazo',
+              subtitle: 'Anexa consequências imediatas às Estratégias Compensatórias.',
+              accent: 'amber',
+              items: CONSEQUENCE_SUGGESTIONS.shortTerm,
+              selectedValues: splitSemi(strategiesInput),
+              onToggle: (name) => toggleSemi(strategiesInput, setStrategiesInput, name)
+            },
+            {
+              id: 'consequenciasLongoPrazo',
+              label: '8. Consequências de Longo Prazo',
+              shortLabel: '8. Longo Prazo',
+              subtitle: 'Anexa custos cumulativos às Regras / Estratégias.',
+              accent: 'rose',
+              items: CONSEQUENCE_SUGGESTIONS.longTerm,
+              selectedValues: splitSemi(rulesInput),
+              onToggle: (name) => toggleSemi(rulesInput, setRulesInput, name)
+            }
+          ] as ClinicalBoardTab[];
+        })()}
+      />
 
       <Toaster 
         position="bottom-right"
