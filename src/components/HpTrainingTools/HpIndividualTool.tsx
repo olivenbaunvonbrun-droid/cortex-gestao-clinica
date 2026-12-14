@@ -33,7 +33,8 @@ import {
   Compass,
   Plus,
   Trash2,
-  ClipboardCheck
+  ClipboardCheck,
+  MessageCircle
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { db, Paciente } from '../../lib/db';
@@ -44,6 +45,7 @@ import { buildHpEcosystemPrintHtml } from './hpEcosystemReport';
 import { HpToolsTrackPanel } from './HpToolsTrackPanel';
 import { HP_TRACK_RESOURCES } from './hpTrackCatalog';
 import { getManualWorksheetsForHp } from './manualWorksheetsCatalog';
+import { PocketCardGeneratorModal } from '../Common/PocketCardGeneratorModal';
 
 interface HpIndividualToolProps {
   hpId: string;
@@ -91,6 +93,7 @@ export default function HpIndividualTool({ hpId, activePatientId, userId, onClos
   const [activeTab, setActiveTab] = useState<PdpTabId>('ferramentas');
   const [completedTrackIds, setCompletedTrackIds] = useState<Record<string, boolean>>({});
   const [autoSavedAt, setAutoSavedAt] = useState<string | null>(null);
+  const [isPocketCardOpen, setIsPocketCardOpen] = useState<boolean>(false);
   const isHydratingRef = useRef(false);
 
   // Etapa 1: Motivação & Valores
@@ -724,6 +727,15 @@ Feedback Extraconsultório: ${externalFeedback || 'Não registrado'}
           >
             <Eraser className="w-3.5 h-3.5" />
             <span>Limpar Simulação</span>
+          </button>
+
+          <button
+            onClick={() => setIsPocketCardOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 text-xs font-semibold transition-all cursor-pointer"
+            title="Gerar Cartão de Bolso (PNG) ou Missão WhatsApp desta Habilidade"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Cartão WhatsApp</span>
           </button>
 
           <button
@@ -2000,6 +2012,22 @@ Feedback Extraconsultório: ${externalFeedback || 'Não registrado'}
           </div>
         )}
       </div>
+
+      <PocketCardGeneratorModal
+        isOpen={isPocketCardOpen}
+        onClose={() => setIsPocketCardOpen(false)}
+        preset={{
+          template: 'mentalidade',
+          patientName: selectedPatient?.nome || '',
+          badge: `THP • HP ${config.number} — ${config.shortTitle.toUpperCase()}`,
+          title: `Cartão de Treino: ${config.shortTitle}`,
+          premise:
+            config.rolePlayScenarios[0]?.liberatingPrinciple ||
+            'A prática consciente desta habilidade transforma reações automáticas em escolhas alinhadas aos meus valores.',
+          actions: config.deliberateExercises.slice(0, 3).map(e => `${e.title}: ${e.description.slice(0, 90)}`),
+          footerNote: `Ecossistema THP — ${config.name} • Cortex Gestão Clínica`
+        }}
+      />
     </div>
   );
 }

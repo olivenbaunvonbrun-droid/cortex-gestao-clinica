@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   Activity,
+  BarChart3,
   Brain,
   CheckCircle2,
   ClipboardCheck,
@@ -10,7 +11,9 @@ import {
   Eye,
   FileText,
   Folder,
+  GitBranch,
   Layers,
+  MessageCircle,
   Plus,
   Save,
   Shield,
@@ -20,8 +23,19 @@ import {
   TrendingUp,
   X
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend
+} from 'recharts';
 import type { Patient, MedicalRecord, Attachment } from '../../lib/db';
 import { cn, formatDate } from '../../lib/utils';
+import { PocketCardGeneratorModal } from '../Common/PocketCardGeneratorModal';
 
 export interface ClinicalDiagnosisRecord {
   topographic: string;
@@ -125,6 +139,7 @@ export const PatientEcosystemDashboard: React.FC<PatientEcosystemDashboardProps>
   const [diagFunc, setDiagFunc] = useState(savedDiag?.contextualFunctional ?? autoDiag.functional);
   const [priorityHps, setPriorityHps] = useState(savedDiag?.priorityHps ?? '');
   const [isSavingDiag, setIsSavingDiag] = useState(false);
+  const [isPocketCardOpen, setIsPocketCardOpen] = useState(false);
 
   // Sync local edit state when patient changes
   React.useEffect(() => {
@@ -213,6 +228,127 @@ export const PatientEcosystemDashboard: React.FC<PatientEcosystemDashboardProps>
   const completedStepsCount = journeySteps.filter(s => s.done).length;
   const journeyPct = Math.round((completedStepsCount / journeySteps.length) * 100);
 
+  // Longitudinal Before x After Comparator (IHP-PR or YSQ-S3)
+  const longitudinalComparison = useMemo(() => {
+    const extractIhpScores = (ev: any): Record<string, number> | null => {
+      const meta = ev?.rawEntry?.metadata || ev?.metadata || {};
+      const ihp = meta.ihpData || meta.ihpPrData || meta.results;
+      if (!ihp) return null;
+      const out: Record<string, number> = {};
+      if (Array.isArray(ihp.habilidades)) {
+        for (const h of ihp.habilidades) {
+          if (h?.name && typeof h?.score === 'number') out[h.name.slice(0, 14)] = Math.round(h.score);
+        }
+      } else if (ihp.scores && typeof ihp.scores === 'object') {
+        for (const [k, v] of Object.entries(ihp.scores)) {
+          if (typeof v === 'number') out[k.slice(0, 14)] = Math.round(v);
+        }
+      } else if (ihp.subscaleScores && typeof ihp.subscaleScores === 'object') {
+        for (const [k, v] of Object.entries(ihp.subscaleScores)) {
+          if (typeof v === 'number') out[k.slice(0, 14)] = Math.round(v);
+        }
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    };
+
+    const extractYsqScores = (ev: any): Record<string, number> | null => {
+      const meta = ev?.rawEntry?.metadata || ev?.metadata || {};
+      const ysq = meta.ysqData || meta.results;
+      if (!ysq) return null;
+      const out: Record<string, number> = {};
+      if (Array.isArray(ysq.schemas)) {
+        for (const s of ysq.schemas.slice(0, 8)) {
+          if (s?.name && typeof s?.average === 'number') out[s.name.slice(0, 14)] = Number(s.average.toFixed(1));
+        }
+      } else if (ysq.schemaAverages && typeof ysq.schemaAverages === 'object') {
+        for (const [k, v] of Object.entries(ysq.schemaAverages).slice(0, 8)) {
+          if (typeof v === 'number') out[k.slice(0, 14)] = Number(v.toFixed(1));
+        }
+      }
+      return Object.keys(out).length > 0 ? out : null;
+    };
+
+    const ihpList = scaleEvents.filter(e => e.type === 'ihp_pr');
+    if (ihpList.length >= 2) {
+      const latest = extractIhpScores(ihpList[0]);
+      const first = extractIhpScores(ihpList[ihpList.length - 1]);
+      if (latest && first) {
+        const keys = Array.from(new Set([...Object.keys(first), ...Object.keys(latest)])).slice(0, 10);
+        return {
+          instrument: 'IHP-PR (10 Habilidades Psicológicas)',
+          mode: 'compare' as const,
+          firstDate: formatDate(ihpList[ihpList.length - 1].data),
+          latestDate: formatDate(ihpList[0].data),
+          data: keys.map(k => ({ name: k, Antes: first[k] ?? 0, Atual: latest[k] ?? 0 }))
+        };
+      }
+    }
+
+    const ysqList = scaleEvents.filter(e => e.type === 'ysq');
+    if (ysqList.length >= 2) {
+      const latest = extractYsqScores(ysqList[0]);
+      const first = extractYsqScores(ysqList[ysqList.length - 1]);
+      if (latest && first) {
+        const keys = Array.from(new Set([...Object.keys(first), ...Object.keys(latest)])).slice(0, 8);
+        return {
+          instrument: 'YSQ-S3 (Média dos Esquemas)',
+          mode: 'compare' as const,
+          firstDate: formatDate(ysqList[ysqList.length - 1].data),
+          latestDate: formatDate(ysqList[0].data),
+          data: keys.map(k => ({ name: k, Antes: first[k] ?? 0, Atual: latest[k] ?? 0 }))
+        };
+      }
+    }
+
+    if (ihpList.length === 1) {
+      const latest = extractIhpScores(ihpList[0]);
+      if (latest) {
+        return {
+          instrument: 'IHP-PR (Perfil Atual — Linha de Base)',
+          mode: 'single' as const,
+          firstDate: formatDate(ihpList[0].data),
+          latestDate: formatDate(ihpList[0].data),
+          data: Object.entries(latest).slice(0, 10).map(([k, v]) => ({ name: k, Atual: v }))
+        };
+      }
+    }
+
+    return null;
+  }, [scaleEvents]);
+
+  // Live FI = (10 HPs × 6D's) / 5P's operational summary
+  const fiMetrics = useMemo(() => {
+    const goalsTotal = treatmentPlan.goals.length;
+    const goalsDone = treatmentPlan.goals.filter(g => g.completed).length;
+    const hpsScore = Math.min(100, Math.round(journeyPct * 0.6 + Math.min(40, interventionEvents.length * 10)));
+    const sixDsScore = goalsTotal > 0 ? Math.round((goalsDone / goalsTotal) * 100) : Math.min(100, evolutionsEvents.length * 15);
+    const hasActiveDiagnosis = Boolean(autoDiag.topographic || autoDiag.functional);
+    return { hpsScore, sixDsScore, hasActiveDiagnosis };
+  }, [journeyPct, interventionEvents.length, treatmentPlan.goals, evolutionsEvents.length, autoDiag.topographic, autoDiag.functional]);
+
+  const pocketCardPreset = useMemo(() => {
+    const pendingGoals = treatmentPlan.goals.filter(g => !g.completed).map(g => g.text).slice(0, 3);
+    const hpList = savedDiag?.priorityHps?.trim();
+    return {
+      template: 'missao' as const,
+      patientName: patient.nome,
+      badge: hpList ? `MISSÃO THP • ${hpList.slice(0, 32).toUpperCase()}` : 'MISSÃO INTERSESSÃO • CORTEX',
+      title: 'Meu Plano Prático da Semana',
+      premise: autoDiag.functional
+        ? `Foco funcional: substituir armadilhas de alívio imediato por ações alinhadas aos meus valores.`
+        : 'Pequenas repetições conscientes entre sessões constroem novas habilidades psicológicas duradouras.',
+      actions:
+        pendingGoals.length > 0
+          ? pendingGoals
+          : [
+              'Observar e registrar 1 gatilho emocional relevante da semana.',
+              'Praticar a habilidade psicológica alvo em pelo menos 1 situação real.',
+              'Preservar 1 atividade de bem-estar nas 6D\'s (saúde, lazer ou vínculos).'
+            ],
+      footerNote: 'Compartilhe seus aprendizados na próxima sessão. — Cortex Gestão Clínica'
+    };
+  }, [patient.nome, savedDiag?.priorityHps, treatmentPlan.goals, autoDiag.functional]);
+
   const handleSaveDiagClick = async () => {
     setIsSavingDiag(true);
     try {
@@ -255,13 +391,23 @@ export const PatientEcosystemDashboard: React.FC<PatientEcosystemDashboardProps>
           </div>
 
           {!isEditingDiag ? (
-            <button
-              type="button"
-              onClick={() => setIsEditingDiag(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card hover:bg-primary/15 border border-border-subtle hover:border-primary/40 text-[10px] font-black uppercase tracking-wider text-text-main hover:text-primary transition-all cursor-pointer"
-            >
-              <Edit3 size={12} /> {autoDiag.topographic || autoDiag.functional ? 'Atualizar Diagnóstico' : 'Definir Diagnóstico'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPocketCardOpen(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10px] font-black uppercase tracking-wider text-emerald-300 transition-all cursor-pointer"
+                title="Gerar Cartão de Bolso (PNG) ou Missão Intersessão para WhatsApp"
+              >
+                <MessageCircle size={12} /> Cartão / Missão WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingDiag(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-card hover:bg-primary/15 border border-border-subtle hover:border-primary/40 text-[10px] font-black uppercase tracking-wider text-text-main hover:text-primary transition-all cursor-pointer"
+              >
+                <Edit3 size={12} /> {autoDiag.topographic || autoDiag.functional ? 'Atualizar Diagnóstico' : 'Definir Diagnóstico'}
+              </button>
+            </div>
           ) : (
             <div className="flex items-center gap-2">
               <button
@@ -459,6 +605,123 @@ export const PatientEcosystemDashboard: React.FC<PatientEcosystemDashboardProps>
               </button>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* 3.5 PAINEL VIVO DA EQUAÇÃO FI + COMPARATIVO LONGITUDINAL ANTES × DEPOIS */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Painel Equação FI */}
+        <div className="lg:col-span-5 rounded-3xl bg-gradient-to-br from-indigo-500/[0.08] via-bg-sidebar/50 to-cyan-500/[0.06] border border-indigo-500/25 p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-indigo-300 flex items-center gap-1.5">
+                <Sparkles size={13} /> Equação da Felicidade Integral (THP)
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200">
+                FI = (10 HPs × 6D&apos;s) / 5P&apos;s
+              </span>
+            </div>
+            <p className="text-[11px] text-text-dim leading-relaxed">
+              Bússola clínica integrando desenvolvimento das <strong>10 Habilidades Psicológicas</strong>, equilíbrio nas <strong>6 Dimensões da Vida</strong> e manejo das <strong>5 Patologias / Vulnerabilidades</strong>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="p-3 rounded-2xl bg-bg-card/70 border border-border-subtle">
+              <div className="text-[9px] font-black uppercase tracking-wider text-cyan-400">10 HPs</div>
+              <div className="text-lg font-black text-text-main mt-0.5">{fiMetrics.hpsScore}%</div>
+              <div className="text-[10px] text-text-dim">Treino ativo</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-bg-card/70 border border-border-subtle">
+              <div className="text-[9px] font-black uppercase tracking-wider text-emerald-400">6D&apos;s / Metas</div>
+              <div className="text-lg font-black text-text-main mt-0.5">{fiMetrics.sixDsScore}%</div>
+              <div className="text-[10px] text-text-dim">Avanço funcional</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-bg-card/70 border border-border-subtle">
+              <div className="text-[9px] font-black uppercase tracking-wider text-amber-400">5P&apos;s</div>
+              <div className="text-lg font-black text-text-main mt-0.5">{fiMetrics.hasActiveDiagnosis ? 'Mapeado' : 'Em foco'}</div>
+              <div className="text-[10px] text-text-dim">Risco / função</div>
+            </div>
+          </div>
+
+          {openTool && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => openTool('atlas-contextual', patient.id)}
+                className="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+              >
+                <GitBranch size={12} /> Atlas Contextual
+              </button>
+              <button
+                type="button"
+                onClick={() => openTool('arsenal-thp', patient.id)}
+                className="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+              >
+                <Shield size={12} /> Arsenal THP
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Comparativo Longitudinal Antes x Depois */}
+        <div className="lg:col-span-7 rounded-3xl bg-bg-sidebar/40 border border-border-subtle p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wider text-text-main flex items-center gap-2">
+                <BarChart3 size={14} className="text-emerald-400" /> Comparativo Longitudinal (Antes × Depois)
+              </h4>
+              <p className="text-[11px] text-text-dim mt-0.5">
+                {longitudinalComparison
+                  ? longitudinalComparison.mode === 'compare'
+                    ? `${longitudinalComparison.instrument}: ${longitudinalComparison.firstDate} → ${longitudinalComparison.latestDate}`
+                    : `${longitudinalComparison.instrument} (${longitudinalComparison.latestDate}) — aplique novamente para ver evolução comparada.`
+                  : 'Aplique o IHP-PR ou YSQ-S3 duas vezes ao longo do tratamento para visualizar automaticamente o ganho terapêutico.'}
+              </p>
+            </div>
+            {openTool && (
+              <button
+                type="button"
+                onClick={() => openTool('ihp-pr-digital', patient.id)}
+                className="px-3 py-1.5 rounded-xl bg-bg-deep hover:bg-primary/15 border border-border-subtle hover:border-primary/40 text-[10px] font-bold text-text-main hover:text-primary cursor-pointer"
+              >
+                + Reaplicar IHP-PR
+              </button>
+            )}
+          </div>
+
+          {longitudinalComparison ? (
+            <div className="h-[190px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={longitudinalComparison.data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 10 }} interval={0} angle={-15} textAnchor="end" height={42} />
+                  <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0f172a',
+                      border: '1px solid rgba(148,163,184,0.25)',
+                      borderRadius: '12px',
+                      fontSize: '11px',
+                      color: '#f8fafc'
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  {longitudinalComparison.mode === 'compare' && (
+                    <Bar dataKey="Antes" fill="#64748b" radius={[4, 4, 0, 0]} />
+                  )}
+                  <Bar dataKey="Atual" fill="#10b981" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="h-[160px] rounded-2xl bg-bg-card/40 border border-dashed border-border-subtle flex flex-col items-center justify-center text-center p-4 gap-2">
+              <BarChart3 size={24} className="text-text-dim/40" />
+              <p className="text-xs text-text-dim max-w-md">
+                Assim que o paciente tiver aplicações salvas de <strong>IHP-PR</strong> ou <strong>YSQ-S3</strong>, o gráfico de evolução Antes × Depois aparecerá aqui para facilitar devolutivas visuais.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -660,6 +923,11 @@ export const PatientEcosystemDashboard: React.FC<PatientEcosystemDashboardProps>
           </div>
         )}
       </div>
+      <PocketCardGeneratorModal
+        isOpen={isPocketCardOpen}
+        onClose={() => setIsPocketCardOpen(false)}
+        preset={pocketCardPreset}
+      />
     </div>
   );
 };

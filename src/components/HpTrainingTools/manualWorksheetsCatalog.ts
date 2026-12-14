@@ -312,22 +312,44 @@ export const MANUAL_WORKSHEETS: ManualWorksheetDefinition[] = [
       { value: 3, shortLabel: '+3', fullLabel: '+3 (Amo)' }
     ],
     scaleItems: [
-      { id: 'rec1', text: 'Caminhar ao ar livre / trilhas', group: 'Corpo & Natureza' },
-      { id: 'rec2', text: 'Andar de bicicleta / correr / nadar', group: 'Corpo & Natureza' },
-      { id: 'rec3', text: 'Musculação / exercício aeróbico / artes marciais', group: 'Corpo & Natureza' },
-      { id: 'rec4', text: 'Acampar / pescar / montanhismo / praia', group: 'Corpo & Natureza' },
-      { id: 'rec5', text: 'Jardinagem / cuidar de plantas ou pets', group: 'Corpo & Natureza' },
-      { id: 'rec6', text: 'Assistir a filmes / cinema / séries', group: 'Cultura & Arte' },
-      { id: 'rec7', text: 'Teatro / shows / concertos / museus', group: 'Cultura & Arte' },
-      { id: 'rec8', text: 'Ler livros / poesia / escrever', group: 'Cultura & Arte' },
-      { id: 'rec9', text: 'Tocar instrumentos / cantar / ouvir música', group: 'Cultura & Arte' },
-      { id: 'rec10', text: 'Fotografia / pintura / artesanato / escultura', group: 'Cultura & Arte' },
-      { id: 'rec11', text: 'Ir a restaurantes / cafés / gastronomia', group: 'Social & Lazer' },
-      { id: 'rec12', text: 'Viajar / passeios de fim de semana / parques', group: 'Social & Lazer' },
-      { id: 'rec13', text: 'Dança de salão / festas / encontros com amigos', group: 'Social & Lazer' },
-      { id: 'rec14', text: 'Jogos de tabuleiro / xadrez / cartas / sinuca', group: 'Jogos & Mente' },
-      { id: 'rec15', text: 'Vídeo-game / jogos de computador / programação criativa', group: 'Jogos & Mente' },
-      { id: 'rec16', text: 'Esportes coletivos (futebol, vôlei, basquete, tênis)', group: 'Esportes' }
+      { id: 'rec1', text: 'Acampar', group: 'Natureza' }, { id: 'rec2', text: 'Andar a cavalo', group: 'Natureza' },
+      { id: 'rec3', text: 'Andar de bicicleta', group: 'Corpo' }, { id: 'rec4', text: 'Arco e flecha', group: 'Esportes' },
+      { id: 'rec5', text: 'Artesanato', group: 'Arte' }, { id: 'rec6', text: 'Assistir a filmes', group: 'Cultura' },
+      { id: 'rec7', text: 'Assistir à Fórmula 1 / corridas', group: 'Esportes' }, { id: 'rec8', text: 'Assistir a jogos de basquete', group: 'Esportes' },
+      { id: 'rec9', text: 'Assistir a jogos de futebol', group: 'Esportes' }, { id: 'rec10', text: 'Assistir a jogos de vôlei', group: 'Esportes' },
+      { id: 'rec11', text: 'Assistir a lutas', group: 'Esportes' }, { id: 'rec12', text: 'Assistir à televisão / séries', group: 'Cultura' },
+      { id: 'rec13', text: 'Aulas de teatro', group: 'Arte' }, { id: 'rec14', text: 'Boliche', group: 'Social' },
+      { id: 'rec15', text: 'Caminhar', group: 'Corpo' }, { id: 'rec16', text: 'Canoagem', group: 'Natureza' },
+      { id: 'rec17', text: 'Cantar', group: 'Arte' }, { id: 'rec18', text: 'Caratê / artes marciais', group: 'Corpo' },
+      { id: 'rec19', text: 'Carpintaria / marcenaria', group: 'Arte' }, { id: 'rec20', text: 'Cinema', group: 'Cultura' },
+      { id: 'rec21', text: 'Colecionar antiguidades', group: 'Hobbies' }, { id: 'rec22', text: 'Colecionar pedras / itens', group: 'Hobbies' },
+      { id: 'rec23', text: 'Comprar roupas', group: 'Lazer' }, { id: 'rec24', text: 'Compras no supermercado / gastronomia', group: 'Lazer' },
+      { id: 'rec25', text: 'Concerto de música clássica', group: 'Cultura' }, { id: 'rec26', text: 'Correr', group: 'Corpo' },
+      { id: 'rec27', text: 'Corrida de cavalos', group: 'Esportes' }, { id: 'rec28', text: 'Dança de salão', group: 'Social' },
+      { id: 'rec29', text: 'Equitação', group: 'Natureza' }, { id: 'rec30', text: 'Escultura', group: 'Arte' },
+      { id: 'rec31', text: 'Esqui aquático', group: 'Natureza' }, { id: 'rec32', text: 'Exercício aeróbico', group: 'Corpo' },
+      { id: 'rec33', text: 'Filmagem / produção de vídeo', group: 'Arte' }, { id: 'rec34', text: 'Fotografia', group: 'Arte' },
+      { id: 'rec35', text: 'Ir à boate / festas', group: 'Social' }, { id: 'rec36', text: 'Ir à igreja / comunidade espiritual', group: 'Social' },
+      { id: 'rec37', text: 'Ir a restaurantes / cafés', group: 'Social' }, { id: 'rec38', text: 'Ir a shows', group: 'Cultura' },
+      { id: 'rec39', text: 'Jardinagem', group: 'Natureza' }, { id: 'rec40', text: 'Jogar basquete', group: 'Esportes' },
+      { id: 'rec41', text: 'Jogar cartas', group: 'Jogos' }, { id: 'rec42', text: 'Jogar frescobol', group: 'Esportes' },
+      { id: 'rec43', text: 'Jogar futebol', group: 'Esportes' }, { id: 'rec44', text: 'Jogar golfe', group: 'Esportes' },
+      { id: 'rec45', text: 'Jogar voleibol', group: 'Esportes' }, { id: 'rec46', text: 'Jogo de damas', group: 'Jogos' },
+      { id: 'rec47', text: 'Jogo de computador', group: 'Jogos' }, { id: 'rec48', text: 'Judô', group: 'Corpo' },
+      { id: 'rec49', text: 'Mergulho', group: 'Natureza' }, { id: 'rec50', text: 'Modelismo', group: 'Hobbies' },
+      { id: 'rec51', text: 'Montanhismo / trilhas', group: 'Natureza' }, { id: 'rec52', text: 'Musculação', group: 'Corpo' },
+      { id: 'rec53', text: 'Natação', group: 'Corpo' }, { id: 'rec54', text: 'Ópera', group: 'Cultura' },
+      { id: 'rec55', text: 'Parque de diversões', group: 'Social' }, { id: 'rec56', text: 'Passear de barco', group: 'Natureza' },
+      { id: 'rec57', text: 'Patinar', group: 'Corpo' }, { id: 'rec58', text: 'Pescar', group: 'Natureza' },
+      { id: 'rec59', text: 'Saltar de asa delta / parapente', group: 'Natureza' }, { id: 'rec60', text: 'Pintar', group: 'Arte' },
+      { id: 'rec61', text: 'Poesia / escrita criativa', group: 'Arte' }, { id: 'rec62', text: 'Programar computadores', group: 'Hobbies' },
+      { id: 'rec63', text: 'Remo', group: 'Natureza' }, { id: 'rec64', text: 'Sinuca', group: 'Jogos' },
+      { id: 'rec65', text: 'Squash', group: 'Esportes' }, { id: 'rec66', text: 'Surfe', group: 'Natureza' },
+      { id: 'rec67', text: 'Teatro', group: 'Cultura' }, { id: 'rec68', text: 'Tênis', group: 'Esportes' },
+      { id: 'rec69', text: 'Tênis de mesa', group: 'Esportes' }, { id: 'rec70', text: 'Tiro ao alvo', group: 'Esportes' },
+      { id: 'rec71', text: 'Tocar instrumentos', group: 'Arte' }, { id: 'rec72', text: 'Tricô e costura', group: 'Arte' },
+      { id: 'rec73', text: 'Velejar / viajar', group: 'Natureza' }, { id: 'rec74', text: 'Vídeo-game', group: 'Jogos' },
+      { id: 'rec75', text: 'Visitar museus / jogar xadrez', group: 'Cultura' }
     ]
   },
 
@@ -352,6 +374,55 @@ export const MANUAL_WORKSHEETS: ManualWorksheetDefinition[] = [
       'Tarde — Reconhecer necessidade emocional de alguém próximo',
       'Noite — Expressar gratidão, carinho ou cuidado à família/parceiro',
       'Noite — Gestos de cooperação, perdão ou apoio a amigo'
+    ]
+  },
+
+  // =========================================================================
+  // F32 — GERAÇÃO DE POSSIBILIDADES / 22 PERGUNTAS DE TRANSFORMAÇÃO
+  // =========================================================================
+  {
+    id: 'ws_f32_possibilidades',
+    code: 'F32 (T185)',
+    hpIds: ['hp-autocontrole', 'hp-resolutividade'],
+    title: 'Geração de Possibilidades (22 Perguntas de Transformação)',
+    subtitle: 'Roteiro oficial completo (p. 392–393 do Manual THP) para desenhar a mudança estrutural de rotina e identidade.',
+    engine: 'structured_script',
+    legend: 'Responda às perguntas estratégicas vinculadas ao objetivo central do paciente.',
+    instructions: 'Defina o objetivo principal e desdobre as decisões concretas em cada eixo de vida.',
+    scriptIntro: 'Transformação real exige alinhar crenças, relacionamentos, finanças, rotina, corpo e identidade ao objetivo escolhido.',
+    scriptFields: [
+      { key: 'objetivo', label: 'Objetivo Central de Transformação', placeholder: 'Qual resultado concreto deseja construir nos próximos 6 a 12 meses?' },
+      { key: 'mudar_crencas', label: 'O que vai mudar e quais crenças precisa reestruturar?', placeholder: 'Ex: Substituir perfeccionismo paralisante por execução em micro-passos...' },
+      { key: 'cursos_livros', label: 'O que vai estudar, que cursos fará e quais livros vai ler?', placeholder: 'Ex: Curso técnico X + leitura de 20 min diários...' },
+      { key: 'relacionamentos', label: 'De quais relacionamentos precisa se distanciar e de quais se aproximar?', placeholder: 'Distanciar de ambientes sabotadores; aproximar de mentores e pares saudáveis...' },
+      { key: 'financas', label: 'Quanto economizará, investirá e reservará para diversão?', placeholder: 'Ex: Poupar 15%, investir em formação, reservar verba mensal de lazer sem culpa...' },
+      { key: 'corpo_familia', label: 'Quais atividades físicas darão energia e quais horários dedicará à família?', placeholder: 'Ex: Treino 4x/semana às 7h + jantares sem celular com a família...' },
+      { key: 'delegar_organizar', label: 'Como vai se organizar, o que delegará e que ferramentas adquirirá?', placeholder: 'Ex: Agenda semanal 7h-21h, delegar tarefas operacionais...' },
+      { key: 'identidade_progresso', label: 'Quem vai deixar de ser, quem precisará ser e como medirá o progresso?', placeholder: 'Ex: Deixar de ser reativo; tornar-se consistente; revisão todo domingo...' }
+    ]
+  },
+
+  // =========================================================================
+  // F35/F36/F37 — GRADE SEMANAL DE GESTÃO DO TEMPO (7h–21h)
+  // =========================================================================
+  {
+    id: 'ws_f36_grade_semanal',
+    code: 'F35 / F36 / F37 (T193/T194)',
+    hpIds: ['hp-autocontrole'],
+    title: 'Grade Semanal de Gestão do Tempo (7h–21h) & Pirâmide Temporal',
+    subtitle: 'Planejamento semanal oficial (SEG–DOM por faixa horária) para proteger blocos essenciais e recreativos.',
+    engine: 'weekly_tracker',
+    legend: 'Marque os blocos de horário em que o paciente compromete-se a proteger atividades essenciais / foco profundo.',
+    instructions: 'Selecione os horários produtivos protegidos na semana (F36) e gere a análise de equilíbrio.',
+    trackerCols: ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'],
+    trackerRows: [
+      '07h–09h (Rotina Matinal / Saúde / Foco 1)',
+      '09h–11h (Bloco Essencial — Alta Energia)',
+      '11h–13h (Operacional / Alinhamentos)',
+      '13h–15h (Almoço / Descanso / Retomada)',
+      '15h–17h (Bloco Produtivo — Projetos)',
+      '17h–19h (Encerramento / Exercício / Transição)',
+      '19h–21h (Família / Lazer Recreativo / Descompressão)'
     ]
   },
 

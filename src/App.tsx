@@ -35,6 +35,8 @@ const TeleconsultationApp = React.lazy(() => import('./components/Teleconsultati
 const HpIndividualTool = React.lazy(() => import('./components/HpTrainingTools/HpIndividualTool'));
 const TdahEcosystemApp = React.lazy(() => import('./components/TdahEcosystem/TdahEcosystemApp'));
 const TdmEcosystemApp = React.lazy(() => import('./components/TdmEcosystem/TdmEcosystemApp'));
+const ContextualAtlasApp = React.lazy(() => import('./components/ContextualAtlas/ContextualAtlasApp'));
+const ArsenalThpApp = React.lazy(() => import('./components/ArsenalThp/ArsenalThpApp'));
 
 function WindowLoadingFallback() {
   return (
@@ -67,7 +69,9 @@ import {
   ShieldAlert,
   ShieldCheck,
   Eye,
-  Smile
+  Smile,
+  GitBranch,
+  Scale
 } from 'lucide-react';
 import { cn } from './lib/utils';
 import LGPDNotice from './components/LGPDNotice';
@@ -179,6 +183,8 @@ export default function App() {
     'thp-training': { title: 'Treinamento THP', shortTitle: 'THP', icon: Activity },
     'tdah-asrs18': { title: 'TDAH ASRS-18', shortTitle: 'TDAH', icon: Zap },
     'biblioteca-avaliacao': { title: 'Biblioteca de Avaliação', shortTitle: 'Testes', icon: BookOpen },
+    'atlas-contextual': { title: 'Atlas Contextual-Funcional', shortTitle: 'Atlas', icon: GitBranch },
+    'arsenal-thp': { title: 'Arsenal Clínico THP', shortTitle: 'Arsenal', icon: Scale },
     'teleconsulta': { title: 'Teleconsulta Virtual', shortTitle: 'Vídeo', icon: Video },
     'parametros-clinicos': { title: 'Parâmetros Clínicos', shortTitle: 'Parâmetros', icon: Sparkles },
     'hp-autoconhecimento': { title: 'HP 1: Autoconhecimento', shortTitle: 'HP 1', icon: Brain },
@@ -221,6 +227,8 @@ export default function App() {
       'epf-tdah': 'EPF-TDAH (Prejuízos)',
       'bdefs-barkley': 'BDEFS (Barkley)',
       'biblioteca-avaliacao': 'Biblioteca de Avaliação',
+      'atlas-contextual': 'Atlas Contextual-Funcional & Armadilhas',
+      'arsenal-thp': 'Arsenal Clínico THP (Socrático, Direitos & Meditação)',
       'teleconsulta': 'Teleconsulta Virtual',
       'parametros-clinicos': 'Parâmetros Clínicos',
       'hp-autoconhecimento': 'HP 1: Autoconhecimento',
@@ -774,6 +782,17 @@ export default function App() {
                   )}
                   {win.id === 'parametros-clinicos' && (
                     <ClinicalSuggestionsApp 
+                      onClose={() => handleCloseTool(win.id)}
+                    />
+                  )}
+                  {win.id === 'atlas-contextual' && (
+                    <ContextualAtlasApp
+                      onClose={() => handleCloseTool(win.id)}
+                      onOpenTool={(targetId) => handleOpenTool(targetId, win.patientId || selectedPatientId)}
+                    />
+                  )}
+                  {win.id === 'arsenal-thp' && (
+                    <ArsenalThpApp
                       onClose={() => handleCloseTool(win.id)}
                     />
                   )}
