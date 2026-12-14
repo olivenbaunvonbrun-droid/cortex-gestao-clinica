@@ -19,6 +19,7 @@ import { SCHEMA_DETAILS, YSQ_QUESTIONS } from '../YsqSmartAi/types';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import { IhsResultViewer, YsqResultViewer, RidResultViewer, ThpResultViewer, TdahResultViewer, TdahEcosystemResultViewer, TdmEcosystemResultViewer } from './ResultViewers';
 import { PatientEcosystemDashboard, type ClinicalDiagnosisRecord } from './PatientEcosystemDashboard';
+import { LastTaskIndicator } from './LastTaskIndicator';
 
 interface RecordsProps {
   preSelectedPatientId?: string | null;
@@ -1517,6 +1518,17 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                   </button>
                 </div>
               </div>
+
+              <LastTaskIndicator
+                patientId={selectedPatient.id}
+                timelineEvents={timelineEvents}
+                onOpenTool={openTool}
+                onSelectEvent={(ev) => {
+                  setSelectedEvent(ev);
+                  setIsEditingEvent(false);
+                  setModalTab('original');
+                }}
+              />
 
               <div className="flex gap-2.5 mb-8 border-b border-border-subtle pb-4 overflow-x-auto scroller-hide pt-1">
                 {[
