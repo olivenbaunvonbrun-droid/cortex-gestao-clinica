@@ -23,6 +23,7 @@ import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
 import { dbWrapper } from './lib/tdahDbWrapper';
 import { toast } from 'react-hot-toast';
+import { MissingQuestionsPanel, scrollToScaleQuestion, useScaleAutoSave } from '../Common/ScaleProgressHelper';
 
 // Helper components
 import { ResultView } from './components/ResultView';
@@ -40,9 +41,20 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [answers, setAnswers] = useState<Record<number, Frequency>>({});
+  const [highlightedQId, setHighlightedQId] = useState<number | string | null>(null);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentResult, setCurrentResult] = useState<Assessment | null>(null);
+
+  const { lastSavedAt, clearDraft } = useScaleAutoSave('tdah_asrs18', selectedPatientId, answers, setAnswers);
+  const missingQuestionIds = ASRS_QUESTIONS.filter(q => answers[q.id] === undefined).map(q => q.id);
+
+  const handleJumpToQuestion = (id: number | string) => {
+    scrollToScaleQuestion('asrs-q', id, (qid) => {
+      setHighlightedQId(qid);
+      setTimeout(() => setHighlightedQId(prev => (prev === qid ? null : prev)), 2500);
+    });
+  };
 
   const [settings, setSettings] = useState({
     professionalName: 'Psicólogo(a)',
@@ -109,7 +121,7 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
 
   const handleClearAnswers = () => {
     if (Object.keys(answers).length > 0 && window.confirm('Deseja realmente limpar todas as respostas preenchidas?')) {
-      setAnswers({});
+      clearDraft();
       toast.success('Questionário reiniciado.');
     }
   };
@@ -129,8 +141,11 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
     const patientObj = patients.find(p => String(p.id) === String(selectedPatientId));
     if (!patientObj) return;
 
-    if (Object.keys(answers).length < ASRS_QUESTIONS.length) {
-      toast.error(`Por favor, responda todas as ${ASRS_QUESTIONS.length} perguntas (${Object.keys(answers).length}/${ASRS_QUESTIONS.length} preenchidas).`);
+    if (missingQuestionIds.length > 0) {
+      const preview = missingQuestionIds.slice(0, 8).map(id => `#${id}`).join(', ');
+      const suffix = missingQuestionIds.length > 8 ? ` e mais ${missingQuestionIds.length - 8}` : '';
+      toast.error(`Falta(m) ${missingQuestionIds.length} questão(ões): ${preview}${suffix}. Rolando para #${missingQuestionIds[0]}.`);
+      handleJumpToQuestion(missingQuestionIds[0]);
       return;
     }
 
@@ -187,6 +202,7 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
       const updated = await dbWrapper.saveEntry(newAssessment, selectedPatientId, userId);
       setAssessments(updated);
       setCurrentResult(newAssessment);
+      clearDraft();
       toast.success('Avaliação de TDAH salva no prontuário do paciente!');
     } catch (error) {
       console.error(error);
@@ -411,6 +427,15 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
+
+                    <MissingQuestionsPanel
+                      totalQuestions={ASRS_QUESTIONS.length}
+                      missingIds={missingQuestionIds}
+                      lastSavedAt={lastSavedAt}
+                      onJumpToQuestion={handleJumpToQuestion}
+                      onClearDraft={clearDraft}
+                      answeredCount={answeredCount}
+                    />
                   </div>
 
                   {/* PARTE A: DESATENÇÃO */}
@@ -435,11 +460,14 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
                         return (
                           <div 
                             key={`question-${q.id}`}
+                            id={`asrs-q-${q.id}`}
                             className={cn(
                               "p-4 rounded-2xl border transition-all duration-200 bg-bg-card",
-                              isAnswered 
-                                ? "border-border-subtle shadow-sm" 
-                                : "border-border-subtle/50 hover:border-amber-400/30"
+                              highlightedQId === q.id
+                                ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/[0.04]"
+                                : isAnswered 
+                                  ? "border-border-subtle shadow-sm" 
+                                  : "border-border-subtle/50 hover:border-amber-400/30"
                             )}
                           >
                             <div className="flex items-start gap-3 mb-3">
@@ -508,11 +536,14 @@ export default function TdahAsrs18App({ activePatientId, lockPatient = false, us
                         return (
                           <div 
                             key={`question-${q.id}`}
+                            id={`asrs-q-${q.id}`}
                             className={cn(
                               "p-4 rounded-2xl border transition-all duration-200 bg-bg-card",
-                              isAnswered 
-                                ? "border-border-subtle shadow-sm" 
-                                : "border-border-subtle/50 hover:border-amber-400/30"
+                              highlightedQId === q.id
+                                ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/[0.04]"
+                                : isAnswered 
+                                  ? "border-border-subtle shadow-sm" 
+                                  : "border-border-subtle/50 hover:border-amber-400/30"
                             )}
                           >
                             <div className="flex items-start gap-3 mb-3">

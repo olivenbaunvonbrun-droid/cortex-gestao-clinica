@@ -19,6 +19,7 @@ import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
 import { dbWrapper } from './lib/ihpDbWrapper';
 import { Toaster, toast } from 'react-hot-toast';
+import { MissingQuestionsPanel, scrollToScaleQuestion, useScaleAutoSave } from '../Common/ScaleProgressHelper';
 
 // Helper components
 import { ResultView } from './components/ResultView';
@@ -36,9 +37,20 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [answers, setAnswers] = useState<Record<number, Frequency>>({});
+  const [highlightedQId, setHighlightedQId] = useState<number | string | null>(null);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentResult, setCurrentResult] = useState<Assessment | null>(null);
+
+  const { lastSavedAt, clearDraft } = useScaleAutoSave('ihp_pr', selectedPatientId, answers, setAnswers);
+  const missingQuestionIds = IHP_QUESTIONS.filter(q => answers[q.id] === undefined).map(q => q.id);
+
+  const handleJumpToQuestion = (id: number | string) => {
+    scrollToScaleQuestion('ihp-q', id, (qid) => {
+      setHighlightedQId(qid);
+      setTimeout(() => setHighlightedQId(prev => (prev === qid ? null : prev)), 2500);
+    });
+  };
 
   const [settings, setSettings] = useState({
     professionalName: 'Psicólogo(a)',
@@ -111,8 +123,11 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
     const patientObj = patients.find(p => String(p.id) === String(selectedPatientId));
     if (!patientObj) return;
 
-    if (Object.keys(answers).length < IHP_QUESTIONS.length) {
-      toast.error(`Por favor, responda todas as ${IHP_QUESTIONS.length} perguntas.`);
+    if (missingQuestionIds.length > 0) {
+      const preview = missingQuestionIds.slice(0, 8).map(id => `#${id}`).join(', ');
+      const suffix = missingQuestionIds.length > 8 ? ` e mais ${missingQuestionIds.length - 8}` : '';
+      toast.error(`Falta(m) ${missingQuestionIds.length} questão(ões): ${preview}${suffix}. Rolando para #${missingQuestionIds[0]}.`);
+      handleJumpToQuestion(missingQuestionIds[0]);
       return;
     }
 
@@ -149,6 +164,7 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
       const updated = await dbWrapper.saveEntry(newAssessment, selectedPatientId, userId);
       setAssessments(updated);
       setCurrentResult(newAssessment);
+      clearDraft();
       toast.success('Avaliação salva no prontuário do paciente!');
     } catch (error) {
       console.error(error);
@@ -323,6 +339,15 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
                       </div>
                     </div>
 
+                    <MissingQuestionsPanel
+                      totalQuestions={IHP_QUESTIONS.length}
+                      missingIds={missingQuestionIds}
+                      lastSavedAt={lastSavedAt}
+                      onJumpToQuestion={handleJumpToQuestion}
+                      onClearDraft={clearDraft}
+                      answeredCount={Object.keys(answers).length}
+                    />
+
                     <div className="border-t border-border-subtle pt-6">
                       <h3 className="text-[9px] font-black text-text-dim uppercase tracking-[0.2em] mb-4">Legenda de Frequência</h3>
                       <div className="space-y-2.5">
@@ -342,7 +367,15 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
                       {IHP_QUESTIONS.map(q => (
                         <div 
                           key={q.id}
-                          className="bg-bg-card p-6 sm:p-8 rounded-[2rem] border border-border-subtle shadow-md hover:border-primary/25 transition-all duration-300 group relative"
+                          id={`ihp-q-${q.id}`}
+                          className={cn(
+                            "bg-bg-card p-6 sm:p-8 rounded-[2rem] border shadow-md hover:border-primary/25 transition-all duration-300 group relative",
+                            highlightedQId === q.id
+                              ? "border-amber-400 ring-2 ring-amber-400/50 bg-amber-500/[0.04]"
+                              : answers[q.id] === undefined
+                                ? "border-border-subtle"
+                                : "border-emerald-500/20"
+                          )}
                         >
                           <div className="flex items-start gap-4 mb-6">
                             <span className="shrink-0 w-8 h-8 rounded-xl bg-bg-sidebar border border-border-subtle flex items-center justify-center text-[11px] font-black text-text-dim group-hover:bg-primary group-hover:text-bg-deep group-hover:border-primary transition-all duration-300">

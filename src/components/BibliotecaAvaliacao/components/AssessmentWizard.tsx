@@ -1332,26 +1332,70 @@ export default function AssessmentWizard({
     ]
   });
 
-  // Initialize Questionnaire values
+  // Initialize Questionnaire values (with automatic draft restoration from localStorage)
+  const draftPatientKey = (patient?.name || 'default').trim().toLowerCase().replace(/\s+/g, '_');
+
   useEffect(() => {
     if (tool.id === "idai") {
+      const storageKey = `cortex_scale_draft_idai_${draftPatientKey}`;
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+            setIdaiAnswers(parsed);
+            return;
+          }
+        }
+      } catch {
+        // fallback to defaults
+      }
       const initial: Record<string, number> = {};
       IDAI_QUESTIONS.forEach(q => { initial[q.id] = 0; });
       setIdaiAnswers(initial);
     } else if (tool.id === "efca") {
+      const storageKey = `cortex_scale_draft_efca_${draftPatientKey}`;
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+            setEfcaAnswers(parsed);
+            return;
+          }
+        }
+      } catch {
+        // fallback to defaults
+      }
       const initial: Record<string, number> = {};
       EFCA_QUESTIONS.forEach(e => { initial[e.id] = 3; }); // Mid rating
       setEfcaAnswers(initial);
     }
-  }, [tool.id]);
+  }, [tool.id, draftPatientKey]);
 
-  // Handle questionnaire change
+  // Handle questionnaire change (with automatic localStorage persistence)
   const handleIdaiChange = (qid: string, val: number) => {
-    setIdaiAnswers(prev => ({ ...prev, [qid]: val }));
+    setIdaiAnswers(prev => {
+      const next = { ...prev, [qid]: val };
+      try {
+        localStorage.setItem(`cortex_scale_draft_idai_${draftPatientKey}`, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
   };
 
   const handleEfcaChange = (eid: string, val: number) => {
-    setEfcaAnswers(prev => ({ ...prev, [eid]: val }));
+    setEfcaAnswers(prev => {
+      const next = { ...prev, [eid]: val };
+      try {
+        localStorage.setItem(`cortex_scale_draft_efca_${draftPatientKey}`, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
   };
 
   // --- GAME ENGINE (TAVP Test) ---
