@@ -6,6 +6,7 @@ import { Assessment, Frequency, SCHEMA_DETAILS, YSQ_QUESTIONS, FREQUENCY_LABELS 
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import { cn } from '../../../lib/utils';
 import { analyzeYsqAssessment } from '../../../services/geminiService';
+import { formatYsqForAi } from '../../../lib/psychometricPromptFormatter';
 import { toast } from 'react-hot-toast';
 
 interface ResultViewProps {
@@ -42,15 +43,7 @@ export function ResultView({ assessment, onBack, onExport, onUpdateAnalysis }: R
   const handleRegenerate = async () => {
     setIsGenerating(true);
     try {
-      const activeSchemasText = schemaScores
-        .filter(s => s.score >= 4.0)
-        .map(s => `- ${s.name}: ${s.score.toFixed(1)} / 6.0`)
-        .join('\n') || "Nenhum esquema clínico altamente ativado detectado (Média >= 4.0).";
-
-      const answersText = YSQ_QUESTIONS.map(q => {
-        const freq = assessment.answers[q.id] || Frequency.F1;
-        return `Item ${q.id}: ${freq} - "${q.text}"`;
-      }).join('\n');
+      const { activeSchemasText, answersText } = formatYsqForAi(assessment.answers);
 
       const generated = await analyzeYsqAssessment(
         { name: assessment.patient.name, age: assessment.patient.age },

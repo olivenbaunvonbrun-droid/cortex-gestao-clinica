@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { IHS_QUESTIONS, PatientData, Assessment, Frequency, FREQUENCY_LABELS } from './types';
 import { generateFakeAnswers } from './utils/simulation';
 import { analyzeIhsAssessment } from '../../services/geminiService';
+import { formatIhsForAi } from '../../lib/psychometricPromptFormatter';
 import { exportToHtml } from './utils/export';
 import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
@@ -127,9 +128,7 @@ export default function IhsDigitalApp({ activePatientId, lockPatient = false, us
         signatureUrl: settings.professionalSignature
       };
 
-      const answersText = Object.entries(answers)
-        .map(([id, freq]) => `Item ${id}: ${freq} - "${IHS_QUESTIONS.find(q => q.id === parseInt(id))?.text}"`)
-        .join('\n');
+      const answersText = formatIhsForAi(answers);
 
       let analysis = '';
       try {

@@ -6,6 +6,7 @@ import { Assessment, Frequency, IHS_QUESTIONS, FREQUENCY_LABELS } from '../types
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import { cn } from '../../../lib/utils';
 import { analyzeIhsAssessment } from '../../../services/geminiService';
+import { formatIhsForAi, IHS_INVERTED_ITEMS } from '../../../lib/psychometricPromptFormatter';
 import { toast } from 'react-hot-toast';
 
 interface ResultViewProps {
@@ -21,9 +22,7 @@ export function ResultView({ assessment, onBack, onExport, onUpdateAnalysis }: R
   const handleRegenerate = async () => {
     setIsGenerating(true);
     try {
-      const answersText = Object.entries(assessment.answers)
-        .map(([id, freq]) => `Item ${id}: ${freq} - "${IHS_QUESTIONS.find(q => q.id === parseInt(id))?.text}"`)
-        .join('\n');
+      const answersText = formatIhsForAi(assessment.answers);
 
       const generated = await analyzeIhsAssessment(
         { name: assessment.patient.name, age: assessment.patient.age },
@@ -51,7 +50,7 @@ export function ResultView({ assessment, onBack, onExport, onUpdateAnalysis }: R
       [Frequency.ALWAYS]: 4,
     };
 
-    const invertedItems = new Set([2, 8, 9, 13, 17, 18, 19, 22, 23, 24, 25, 26, 33, 34, 36, 37, 39, 41, 42]);
+    const invertedItems = IHS_INVERTED_ITEMS;
 
     itemIds.forEach(id => {
       const ans = assessment.answers[id];

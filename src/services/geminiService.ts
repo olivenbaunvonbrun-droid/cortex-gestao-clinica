@@ -465,6 +465,10 @@ ESTRUTURA DO RELATÓRIO (Conforme Diretrizes do Conselho Federal de Psicologia -
 6. RECOMENDAÇÕES TERAPÊUTICAS (Diretrizes para treino de HPs, reestruturação de crenças centrais e experimentos comportamentais)
 
 Instruções importantes:
+- REGRA INVIOLÁVEL DE FIDELIDADE E POLARIDADE PSICOMÉTRICA:
+  1. Os dados abaixo já separam exatamente os **DÉFICITS REAIS** (escore ajustado 0/4 ou 1/4) das **FORÇAS / HABILIDADES PRESERVADAS** (escore ajustado 3/4 ou 4/4), já aplicando a inversão oficial dos 19 itens invertidos do IHS.
+  2. NUNCA relate um item listado em "FORÇAS / HABILIDADES PRESERVADAS" como déficit, dificuldade ou comportamento problemático — mesmo que o enunciado contenha palavras negativas ("evito", "tenho dificuldade", "reajo de forma agressiva"), pois nesses itens invertidos a resposta A ou B significa que o paciente NEGOU aquela dificuldade.
+  3. NUNCA atribua ao paciente uma confirmação de algo que ele respondeu negativamente. Se citar exemplos de itens, cite a resposta exata e o significado clínico correto (força vs. déficit).
 - Tom clínico, ético e empático.
 - Use linguagem profissional (Ex: "O examinando demonstra...", "Observa-se um déficit em...").
 - NÃO seja determinista; use termos como "sugere", "indica tendência a".
@@ -511,6 +515,11 @@ ESTRUTURA DO RELATÓRIO:
 5. CONCLUSÃO E DIRETRIZES PARA A TERAPIA FOCADA EM ESQUEMAS (Sugestão de focos de intervenção terapêutica, reabilitação do passado, metáfora do ônibus/desfusão, treinamento ativo de HPs correspondentes)
 
 Instruções importantes:
+- REGRA INVIOLÁVEL DE FIDELIDADE E POLARIDADE PSICOMÉTRICA (YSQ-S3):
+  1. Na escala de 1 a 6, notas 1 ("Completamente falso sobre mim") e 2 ("Na maior parte falso sobre mim") significam que o paciente NEGOU / REJEITOU aquela crença. Apenas notas 4, 5 e 6 representam confirmação/endosso.
+  2. PROIBIDO citar qualquer item listado em "ITENS NEGADOS / REJEITADOS" como se o paciente tivesse confirmado ou concordado com ele.
+  3. PROIBIDO afirmar que um esquema listado em "ESQUEMAS NÃO ATIVADOS / REJEITADOS (Média < 3.0)" está ativo no paciente. Baseie toda a análise de esquemas ativos EXCLUSIVAMENTE nos esquemas com média >= 4.0 (e cite os de 3.0 a 3.99 apenas como moderados/limítrofes).
+  4. Se citar um item como exemplo, verifique se ele pertence à seção de ITENS CONFIRMADOS (notas 4, 5 ou 6) e mencione a nota exata.
 - Tom estritamente clínico, acadêmico, ético e empático.
 - Evitar determinismo ("O paciente apresenta ativação do esquema de..." vs "O paciente é...").
 - Formate em Markdown com títulos bem definidos.
@@ -627,7 +636,12 @@ Você é um assistente de IA especializado em psicologia. Sua tarefa é gerar um
 ${CLINICAL_FRAMEWORK_PROMPT}
 
 **INSTRUÇÕES IMPORTANTES:**
-1. **Base da Análise:** Sua análise deve ser uma interpretação dos resultados quantitativos fornecidos. Use os escores e as classificações como ponto de partida principal. As respostas brutas podem ser usadas para dar exemplos específicos ou aprofundar a análise.
+1. **REGRA INVIOLÁVEL DE FIDELIDADE E POLARIDADE PSICOMÉTRICA (IHP-PR):**
+   - Todos os 172 itens do IHP-PR descrevem habilidades psicológicas saudáveis (escala 1 a 5).
+   - Notas 1 ("Nunca ou quase nunca descreve") e 2 ("Pouco descreve") significam que o paciente **NEGOU** possuir aquele comportamento (ou seja, é um **DÉFICIT**). **PROIBIDO** relatar um item de nota 1 ou 2 como se o paciente tivesse confirmado ou apresentado aquele comportamento!
+   - Notas 4 ("Muito descreve") e 5 ("Sempre ou quase sempre descreve") significam que o paciente **CONFIRMOU** possuir aquele comportamento (ou seja, é uma **FORÇA**). **PROIBIDO** relatar um item de nota 4 ou 5 como déficit!
+   - Baseie "Potenciais Pontos Fortes" exclusivamente nas subescalas Satisfatórias/Proficientes e nos itens da seção CONFIRMADOS (4–5), e "Áreas para Desenvolvimento" exclusivamente nas subescalas Deficitárias/Insuficientes e nos itens da seção NEGADOS (1–2).
+2. **Base da Análise:** Sua análise deve ser uma interpretação fiel dos resultados quantitativos fornecidos. Use os escores e as classificações como ponto de partida principal. As respostas brutas categorizadas podem ser usadas para dar exemplos específicos sem nunca inverter a polaridade.
 2. **Estrutura do Relatório:** Gere um relatório em português do Brasil, utilizando Markdown para formatação:
     * **Resumo Geral e Interpretação do QIP:** Quociente de Inteligência Psicológica (QIP) correlacionado a flexibilidade psicológica e inteligência emocional.
     * **Análise das Habilidades Psicológicas (Subescalas):** Discorra sobre as 10 subescalas (Autoconhecimento, Autorregulação, Raciocínio Realista, Autoestima, Resolutividade, Autocontrole, Sociabilidade, Imunidade Social, Sensibilidade Social, Hedonismo). Correlacione-as a EIDs e crenças centrais latentes.

@@ -13,6 +13,7 @@ import { IHP_QUESTIONS, PatientData, Assessment, Frequency, FREQUENCY_LABELS, HP
 import { generateFakeAnswers } from './utils/simulation';
 import { calculateAssessment } from './lib/scoring';
 import { analyzeIhpAssessment } from '../../services/geminiService';
+import { formatIhpForAi } from '../../lib/psychometricPromptFormatter';
 import { exportToHtml } from './utils/export';
 import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
@@ -126,19 +127,7 @@ export default function IhpPrDigitalApp({ activePatientId, lockPatient = false, 
         signatureUrl: settings.professionalSignature
       };
 
-      // Calculate subscales and QIP score
-      const { subscales, qip } = calculateAssessment(answers);
-      const resultsText = Object.entries(subscales)
-        .map(([key, res]) => `- ${res.name}: Pontuação ${res.score} / ${res.maxScore} (${res.classification})`)
-        .concat(`- ${qip.name}: Pontuação Total ${qip.score} / ${qip.maxScore} (${qip.classification})`)
-        .join('\n');
-
-      const answersText = Object.entries(answers)
-        .map(([id, freq]) => {
-          const question = IHP_QUESTIONS.find(q => q.id === parseInt(id));
-          return `Item ${id}: ${freq} - "${question?.text}" (Dimensão: ${HP_DETAILS[question?.categoryKey || '']?.name || ''})`;
-        })
-        .join('\n');
+      const { quantitativeSummary: resultsText, rawAnswersSummary: answersText } = formatIhpForAi(answers);
 
       let analysis = '';
       try {

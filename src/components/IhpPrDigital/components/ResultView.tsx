@@ -7,6 +7,7 @@ import { calculateAssessment } from '../lib/scoring';
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import { cn } from '../../../lib/utils';
 import { analyzeIhpAssessment } from '../../../services/geminiService';
+import { formatIhpForAi } from '../../../lib/psychometricPromptFormatter';
 import { toast } from 'react-hot-toast';
 
 interface ResultViewProps {
@@ -25,17 +26,7 @@ export function ResultView({ assessment, onBack, onExport, onUpdateAnalysis }: R
   const handleRegenerate = async () => {
     setIsGenerating(true);
     try {
-      const resultsText = Object.entries(subscales)
-        .map(([key, res]) => `- ${res.name}: Pontuação ${res.score} / ${res.maxScore} (${res.classification})`)
-        .concat(`- ${qip.name}: Pontuação Total ${qip.score} / ${qip.maxScore} (${qip.classification})`)
-        .join('\n');
-
-      const answersText = Object.entries(assessment.answers)
-        .map(([id, freq]) => {
-          const question = IHP_QUESTIONS.find(q => q.id === parseInt(id));
-          return `Item ${id}: ${freq} - "${question?.text}" (Dimensão: ${HP_DETAILS[question?.categoryKey || '']?.name || ''})`;
-        })
-        .join('\n');
+      const { quantitativeSummary: resultsText, rawAnswersSummary: answersText } = formatIhpForAi(assessment.answers);
 
       const generated = await analyzeIhpAssessment(
         { name: assessment.patient.name, age: assessment.patient.age },

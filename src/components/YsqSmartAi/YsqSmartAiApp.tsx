@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { YSQ_QUESTIONS, PatientData, Assessment, Frequency, FREQUENCY_LABELS, SCHEMA_DETAILS } from './types';
 import { generateFakeAnswers } from './utils/simulation';
 import { analyzeYsqAssessment } from '../../services/geminiService';
+import { formatYsqForAi } from '../../lib/psychometricPromptFormatter';
 import { exportToHtml } from './utils/export';
 import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
@@ -127,29 +128,7 @@ export default function YsqSmartAiApp({ activePatientId, lockPatient = false, us
         signatureUrl: settings.professionalSignature
       };
 
-      // Calculate high schemas for context
-      const schemaSums: Record<string, number> = {};
-      const schemaCounts: Record<string, number> = {};
-
-      YSQ_QUESTIONS.forEach(q => {
-        const val = Number(answers[q.id]) || 1;
-        schemaSums[q.schemaKey] = (schemaSums[q.schemaKey] || 0) + val;
-        schemaCounts[q.schemaKey] = (schemaCounts[q.schemaKey] || 0) + 1;
-      });
-
-      const activeSchemasText = Object.entries(SCHEMA_DETAILS)
-        .map(([key, info]) => {
-          const score = (schemaSums[key] || 0) / (schemaCounts[key] || 5);
-          return { name: info.name, score };
-        })
-        .filter(s => s.score >= 4.0)
-        .map(s => `- ${s.name}: ${s.score.toFixed(1)} / 6.0`)
-        .join('\n') || "Nenhum esquema clínico altamente ativado detectado (Média >= 4.0).";
-
-      const answersText = YSQ_QUESTIONS.map(q => {
-        const freq = answers[q.id] || Frequency.F1;
-        return `Item ${q.id}: ${freq} - "${q.text}"`;
-      }).join('\n');
+      const { activeSchemasText, answersText } = formatYsqForAi(answers);
 
       let analysis = '';
       try {
