@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db as firestore, handleFirestoreError, OperationType } from './firebase';
 import { db as localDB } from './db';
+import { compressProfileImage } from './imageCompression';
 
 function cleanUndefinedFields(obj: any): any {
   if (obj === null || obj === undefined) return obj;
@@ -282,15 +283,43 @@ export const syncService = {
                 itemsToUpload.push(localItem);
               }
             } else if (name === 'pacientes') {
-              const localTs = getItemTimestamp(name, localItem);
+              let effectiveLocal = localItem;
+              let photoRecovered = false;
+              // Auto-compress oversized legacy local profile photos (>300KB) so they sync to Firestore
+              if (
+                typeof effectiveLocal.fotoPerfilDataUrl === 'string' &&
+                effectiveLocal.fotoPerfilDataUrl.startsWith('data:image/') &&
+                effectiveLocal.fotoPerfilDataUrl.length > 300000
+              ) {
+                const compressed = await compressProfileImage(effectiveLocal.fotoPerfilDataUrl, 320, 0.82);
+                if (compressed.length < effectiveLocal.fotoPerfilDataUrl.length) {
+                  effectiveLocal = { ...effectiveLocal, fotoPerfilDataUrl: compressed };
+                  await localTable.put(effectiveLocal);
+                  localItemsMap.set(key, effectiveLocal);
+                  photoRecovered = true;
+                }
+              }
+
+              // If local has a valid photo but remote lost it (previously stripped), push it back to cloud
+              const cloudMissingPhoto = Boolean(
+                effectiveLocal.fotoPerfilDataUrl &&
+                effectiveLocal.fotoPerfilDataUrl.length <= 350000 &&
+                !remoteItem.fotoPerfilDataUrl
+              );
+
+              const localTs = getItemTimestamp(name, effectiveLocal);
               const remoteTs = getItemTimestamp(name, remoteItem);
-              if (localTs > remoteTs) {
-                itemsToUpload.push(localItem);
+              if (localTs > remoteTs || photoRecovered || cloudMissingPhoto) {
+                itemsToUpload.push(
+                  cloudMissingPhoto && remoteTs >= localTs
+                    ? { ...remoteItem, fotoPerfilDataUrl: effectiveLocal.fotoPerfilDataUrl, updatedAt: new Date().toISOString() }
+                    : effectiveLocal
+                );
               } else if (localTs === 0 && remoteTs === 0) {
-                const localStatus = localItem.status || 'ativo';
+                const localStatus = effectiveLocal.status || 'ativo';
                 const remoteStatus = remoteItem.status || 'ativo';
                 if (localStatus !== remoteStatus && localStatus === 'inativo') {
-                  itemsToUpload.push({ ...localItem, updatedAt: new Date().toISOString() });
+                  itemsToUpload.push({ ...effectiveLocal, updatedAt: new Date().toISOString() });
                 }
               }
             } else {
@@ -393,12 +422,23 @@ export const syncService = {
       const key = tableName === 'prontuarios' ? item.pacienteId : (tableName === 'settings' ? item.key : item.id);
       if (!key) return;
       
+      let preparedItem = item;
+      if (
+        tableName === 'pacientes' &&
+        typeof preparedItem?.fotoPerfilDataUrl === 'string' &&
+        preparedItem.fotoPerfilDataUrl.startsWith('data:image/') &&
+        preparedItem.fotoPerfilDataUrl.length > 300000
+      ) {
+        const compressed = await compressProfileImage(preparedItem.fotoPerfilDataUrl, 320, 0.82);
+        preparedItem = { ...preparedItem, fotoPerfilDataUrl: compressed };
+      }
+
       const itemToUpload = cleanUndefinedFields({ 
-        ...item, 
+        ...preparedItem, 
         userId,
-        id: item.id ? String(item.id) : undefined,
-        pacienteId: item.pacienteId ? String(item.pacienteId) : undefined,
-        ownerId: item.ownerId ? String(item.ownerId) : undefined
+        id: preparedItem.id ? String(preparedItem.id) : undefined,
+        pacienteId: preparedItem.pacienteId ? String(preparedItem.pacienteId) : undefined,
+        ownerId: preparedItem.ownerId ? String(preparedItem.ownerId) : undefined
       });
 
       const estimatedSize = JSON.stringify(itemToUpload).length;

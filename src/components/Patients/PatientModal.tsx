@@ -5,6 +5,7 @@ import { cn, safeUUID } from '../../lib/utils';
 import RichTextEditor from '../RichTextEditor';
 import { CONTRACT_TEMPLATES, type ContractType } from '../../constants/contracts';
 import { syncService } from '../../lib/syncService';
+import { compressProfileImage } from '../../lib/imageCompression';
 import { auth } from '../../lib/firebase';
 import { toast } from 'react-hot-toast';
 import { encodeRegistrationToken } from './PatientSelfRegistration';
@@ -330,14 +331,19 @@ export default function PatientModal({ patient, isOpen, onClose }: PatientModalP
     });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData({ ...formData, fotoPerfilDataUrl: reader.result as string });
-      };
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await compressProfileImage(file, 320, 0.82);
+        setFormData(prev => ({ ...prev, fotoPerfilDataUrl: compressed }));
+      } catch {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setFormData(prev => ({ ...prev, fotoPerfilDataUrl: reader.result as string }));
+        };
+        reader.readAsDataURL(file);
+      }
     }
   };
 
