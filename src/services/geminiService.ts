@@ -1172,17 +1172,55 @@ Retorne os dados em formato JSON estrito conforme o schema especificado. Seja pr
 
 export async function generatePsicometrikReport(
   patientInfo: { name: string; age: number; gender: string; clinicalContext?: string },
-  toolInfo: { title: string; description: string; skillsEvaluated: string[] },
+  toolInfo: {
+    title: string;
+    description: string;
+    skillsEvaluated: string[];
+    code?: string;
+    manualRef?: string;
+    primaryHp?: string;
+    synergisticHps?: string[];
+    pdpStage?: string;
+    linked6Ds?: string[];
+    linked5Ps?: string[];
+    contextualFocus?: string;
+    interpretationRule?: string;
+    goldenQuestion?: string;
+    nextRecommendedTools?: string[];
+  },
   scores: { totalScore: number; classification: string; subscales: Record<string, any> },
   rawAnswers: any
 ) {
   const apiKey = await getApiKey();
   const ai = new GoogleGenAI({ apiKey });
 
+  const manualEnrichmentBlock = `
+--- ENQUADRAMENTO OFICIAL NOS MANUAIS (POUBEL & RODRIGUES) ---
+Código da Ficha/Instrumento: ${toolInfo.code || 'PsicoMetrik / THP'}
+Referência nos Manuais: ${toolInfo.manualRef || 'Manual Diagnóstico Contextual-Funcional (Livro 1) & Manual de Habilidades Psicológicas (Livro 2)'}
+Habilidade Psicológica (HP) Principal: ${toolInfo.primaryHp || toolInfo.skillsEvaluated.join(', ')}
+HPs Sinérgicas: ${(toolInfo.synergisticHps || []).join(', ') || 'Transversais'}
+Etapa Prioritária no PDP (6 Etapas): ${toolInfo.pdpStage || 'Etapas 2–5 do PDP'}
+Dimensões da Vida (6D's) Impactadas: ${(toolInfo.linked6Ds || []).join(', ') || 'Multidimensional'}
+Pilares dos 5P's da Felicidade: ${(toolInfo.linked5Ps || []).join(', ') || 'Paz, Positividade, Propósito'}
+Foco Contextual-Funcional: ${toolInfo.contextualFocus || 'Diferenciar topografia de função, estressores reais vs. distorcidos e contingências de curto vs. longo prazo.'}
+Regra Obrigatória de Leitura & Polaridade: ${toolInfo.interpretationRule || 'Nunca interpretar itens zerados, respostas negativas ou ausência de marcação como confirmação de sintoma.'}
+Próximas Fichas/Ferramentas Complementares: ${(toolInfo.nextRecommendedTools || []).join(' • ') || 'F17 (RID), F18 (Transição Funcional), F28 (PDP)'}
+`;
+
   const prompt = `
-Você é um neurocientista clínico sênior e psicoterapeuta ph.D especialista em Terapia Cognitivo-Comportamental de 4ª Geração. Visando emitir um laudo técnico extremamente aprofundado, de alta qualidade acadêmica e clínica, analise os seguintes dados fornecidos da avaliação psicológica digital do paciente.
+Você é um psicólogo clínico sênior e pesquisador especialista em **Análise Contextual-Funcional dos Transtornos Psicológicos**, **Sistema THP — Treinamento de Habilidades Psicológicas (Poubel & Rodrigues)**, **TCC de 4ª Geração**, **Terapia do Esquema** e **Neurociência Clínica**.
+Sua tarefa é redigir um **Relatório Clínico-Psicométrico Integrado** de altíssimo rigor técnico, fiel aos dados exatos preenchidos pelo paciente e plenamente ancorado nos dois manuais oficiais do sistema.
 
 ${CLINICAL_FRAMEWORK_PROMPT}
+
+${CONTEXTUAL_FUNCTIONAL_PROMPT_CORE}
+
+--- REGRA INVIOLÁVEL DE FIDELIDADE PSICOMÉTRICA (ANTI-INVERSÃO) ---
+- Analise EXCLUSIVAMENTE os valores e respostas concretos presentes nos dados abaixo.
+- NUNCA trate respostas negativas, notas mínimas (ex.: 0 = Ausente, 1 = Falso/Nunca) ou campos vazios como se o paciente tivesse confirmado presença do sintoma/esquema.
+- Em escalas com itens invertidos (ex.: EFCA itens e3, e5, e6), notas altas representam FORÇA/flexibilidade psicológica, nunca déficit.
+- Diferencie sempre **achado factual observado no instrumento** de **hipótese clínica a investigar em entrevista**.
 
 --- DADOS DO PACIENTE ---
 Nome: ${patientInfo.name}
@@ -1194,28 +1232,29 @@ Contexto Clínico/Queixas Declaradas: ${patientInfo.clinicalContext || "Não dec
 Título da Ferramenta: ${toolInfo.title}
 Descrição: ${toolInfo.description}
 Habilidades Avaliadas: ${toolInfo.skillsEvaluated.join(", ")}
+${manualEnrichmentBlock}
 
 --- RESULTADOS PSICOMÉTRICOS & CÁLCULOS AUTOMATIZADOS ---
 Pontuação Total Calculada: ${scores.totalScore}
 Classificação Clínica: ${scores.classification}
 Subescalas / Indicadores Detalhados: ${JSON.stringify(scores.subscales || {}, null, 2)}
-Respostas aos Itens Relevantes: ${JSON.stringify(rawAnswers || {}, null, 2)}
+Respostas / Conteúdo Preenchido: ${JSON.stringify(rawAnswers || {}, null, 2)}
 
-Sua tarefa é redigir um Relatório de Avaliação Clínica/Intervenção de ponta, estruturado exatamente nos seguintes tópicos em formato Markdown profissional e termos técnicos adequados:
+Redija o relatório em **Português do Brasil**, formato Markdown limpo (sem usar notação LaTeX com cifrões; use texto simples como "FI = (10 HPs × 6D's) / 5P's" e setas "->"), estruturado exatamente nas **7 seções abaixo**:
 
-1. **Sumário Executivo & Perfil Psicométrico**: Apresente uma análise objetiva das pontuações obtidas na ferramenta, explicando detalhadamente o perfil do paciente e o significado das pontuações globais e subescalas. 
+1. **Sumário Executivo & Perfil Psicométrico (Dados Verificados)**: Sintetize com objetividade o escore global, a classificação e cada subescala/indicador preenchido, destacando forças concretas e áreas de vulnerabilidade sem extrapolar dados ausentes.
 
-2. **Análise de Flexibilidade Psicológica (TCC de 4ª Geração)**: Interprete o comportamento do paciente sob a luz da TCC de 4ª Geração (ex: processos do hexaflex da ACT como fusão cognitiva, esquiva experiencial, deficit de autocompaixão, clareza sobre valores ou déficit de regulação na DBT). Explique como esse perfil de sintomas do teste retroalimenta os padrões de sofrimento psíquico, identificando hipóteses de EIDs e crenças centrais latentes correspondentes.
+2. **Análise Contextual-Funcional (Topografia × Função, Estressores & Armadilhas de Reforço)**: Traduza os achados da topografia para a função comportamental (Livro 1): identifique antecedentes/operações estabelecedoras, diferencie **estressores reais** (que pedem ação resolutiva) de **estressores distorcidos/interoceptivos** (que pedem reestruturação/regulação) e explicite eventuais **Armadilhas de Reforço** (alívio imediato via R-/R+ versus custo cumulativo no longo prazo).
 
-3. **Mecanismos Neurobiológicos & Neurociência Clínica**: Explique os sistemas neurais provavelmente implicados nesse padrão psicopatológico ou cognitivo (ex: atividade da amígdala versus controle inibitório pelo córtex pré-frontal dorsolateral/ventromedial, vias de regulação de neurotransmissores como serotonina, dopamina ou cortisol sob estresse crônico). Relacione os dados do teste à biologia do sistema nervoso.
+3. **Integração com a Equação da Felicidade Integral (FI = 10 HPs × 6D's / 5P's), Necessidades & Esquemas**: Conecte os resultados às **10 Habilidades Psicológicas**, às **6 Dimensões da Vida (6D's)** e aos **5P's da Felicidade** (Prazer, Paz, Pertencimento, Propósito, Positividade), levantando hipóteses fundamentadas de **Necessidades Emocionais frustradas**, **EIDs (Esquemas Iniciais Desadaptativos)** e **Modos Esquemáticos** relevantes.
 
-4. **Prognóstico Estatístico-Clínico & Reserva de Resiliência**: Com base na idade, histórico e resultados, forneça uma análise prognóstica qualitativa sobre a evolução do quadro clínico. Destaque quais fatores representam potencial de reserva cognitiva e de resiliência neurológica (fatores protetivos, Esquemas Adaptativos) que atuarão positivamente no tratamento.
+4. **Mecanismos Cognitivos, Emocionais & Neurobiológicos**: Explique como processos cognitivos (distorções, falácias, fusão semântica, regras rígidas) e neurobiológicos (reatividade límbica/amígdala × controle pré-frontal, eixo HPA/estresse crônico, circuitos de recompensa) sustentam o quadro avaliado.
 
-5. **Diretrizes e Protocolo de Intervenção Personalizada**: Apresente propostas práticas de intervenção. Inclua estratégias específicas de TCC de 4ª Geração (exercícios de mindfulness, desfusão cognitiva baseada na ACT, estratégias de efetividade interpessoal ou tolerância ao mal-estar da DBT, treinos de reestruturação ativa) ou exercícios práticos de treinamento cognitivo/neuropsicológico específicos ao déficit avaliado para treino das HPs.
+5. **Prognóstico Clínico, Fatores Protetivos & Reserva de Resiliência**: Destaque os recursos preservados, forças de caráter, habilidades já desenvolvidas e fatores protetivos que servirão de andaime terapêutico para acelerar a evolução do paciente.
 
-6. **Orientações e Conduta Multidisciplinar**: Detalhe recomendações de higiene neurobiológica (adequação de cronobiologia, higiene do sono, estimulação física e alimentação), bem como possíveis encaminhamentos e necessidades de exames médicos adicionais.
+6. **Protocolo Personalizado nas 6 Etapas do PDP & Fichas Complementares**: Desenhe um plano prático estruturado nas **6 Etapas do Processo de Desenvolvimento Psicológico (PDP)** — *1. Motivação, 2. Autoconhecimento (4 níveis), 3. Reestruturação & Mentoriação, 4. Imersão, 5. Reversão (Role-Play/Exposição/Experienciação) e 6. Refinamento* — indicando exatamente **quais HPs priorizar** e **quais fichas complementares (F1–F40)** aplicar na sequência.
 
-Por favor, escreva de maneira compassiva, ética, com jargão técnico refinado e rigor acadêmico, mas mantendo a utilidade prática para o terapeuta. Use o idioma português do Brasil. O relatório deve ser rico e conter análises densas e detalhadas.
+7. **Orientações Intersessão, Pergunta Clínica de Devolutiva & Conduta Multidisciplinar**: Proponha 2–3 micro-ações práticas para a semana entre sessões, uma pergunta clínica norteadora para a devolutiva e eventuais recomendações de estilo de vida (sono, descompressão, atividade física) ou encaminhamento médico quando pertinente.
 `;
 
   const response = await ai.models.generateContent({

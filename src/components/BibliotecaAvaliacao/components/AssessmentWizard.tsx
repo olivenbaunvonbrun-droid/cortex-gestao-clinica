@@ -28,6 +28,7 @@ import ExameMentalidadesSaudaveisView, { ExameMentalidadesSaudaveisState } from 
 import PdpMonitoringView from "./PdpMonitoringView";
 import PmeMonitoringView from "./PmeMonitoringView";
 import { ClinicalSuggestionsButton } from "./ClinicalSuggestionsHelper";
+import { getPsicometrikManualProfile } from "../lib/psicometrikManualEnrichment";
 import { generatePsicometrikReport } from "../../../services/geminiService";
 import { db } from "../../../lib/db";
 import { 
@@ -356,6 +357,8 @@ export default function AssessmentWizard({
   // Questionnaire scores state
   const [idaiAnswers, setIdaiAnswers] = useState<Record<string, number>>({});
   const [efcaAnswers, setEfcaAnswers] = useState<Record<string, number>>({});
+  const [showManualGuide, setShowManualGuide] = useState<boolean>(false);
+  const manualProfile = getPsicometrikManualProfile(tool.id, tool.code, tool.title);
 
   // States for Avaliação Central (Mapeamento Clínico)
   const [disfunctionalSituations, setDisfunctionalSituations] = useState([
@@ -3155,7 +3158,21 @@ export default function AssessmentWizard({
                            ? { pmeState }
                            : { gameGridCleared: true, stats: currentScores.subscales };
 
-      const reportText = await generatePsicometrikReport(patientInfo, toolInfo, scores, rawAnswers);
+      const enrichedToolInfo = {
+        ...toolInfo,
+        code: manualProfile.code,
+        manualRef: manualProfile.manualRef,
+        primaryHp: manualProfile.primaryHp,
+        synergisticHps: manualProfile.synergisticHps,
+        pdpStage: manualProfile.pdpStage,
+        linked6Ds: manualProfile.linked6Ds,
+        linked5Ps: manualProfile.linked5Ps,
+        contextualFocus: manualProfile.contextualFocus,
+        interpretationRule: manualProfile.interpretationRule,
+        goldenQuestion: manualProfile.goldenQuestion,
+        nextRecommendedTools: manualProfile.nextRecommendedTools,
+      };
+      const reportText = await generatePsicometrikReport(patientInfo, enrichedToolInfo, scores, rawAnswers);
       if (!reportText) throw new Error("Não foi possível obter a resposta do laudo.");
 
       setAiReportText(reportText);
@@ -3355,19 +3372,27 @@ export default function AssessmentWizard({
         </header>
 
         <div class="header-box">
-          <h1>LAUDO NEUROCLÍNICO & PSICOMÉTRICO AUTOMATIZADO</h1>
-          <div>Emissão inteligente assistida por Inteligência Artificial (Modelo Gemini)</div>
+          <h1>LAUDO CONTEXTUAL-FUNCIONAL, THP &amp; PSICOMÉTRICO</h1>
+          <div>${manualProfile.code} • ${manualProfile.manualRef}</div>
           <div class="meta-grid">
             <div><strong>Paciente:</strong> ${patient.name}</div>
             <div><strong>Idade/Gênero:</strong> ${patient.age} anos | ${patient.gender}</div>
             <div><strong>Instrumento:</strong> ${tool.title}</div>
             <div><strong>Data da Coleta:</strong> ${new Date().toLocaleDateString("pt-BR")}</div>
+            <div><strong>HP Principal:</strong> ${manualProfile.primaryHp}</div>
+            <div><strong>Etapa do PDP:</strong> ${manualProfile.pdpStage}</div>
             <div style="grid-column: span 2; border-top: 1px solid #374151; padding-top: 8px; margin-top: 8px;"><strong>Psicólogo(a) Responsável:</strong> ${psychologistName} ${crp ? `(CRP: ${crp})` : ''}</div>
           </div>
         </div>
 
-        <h2>Resultados dos Cálculos Automatizados</h2>
+        <h2>Resultados &amp; Enquadramento Contextual-Funcional (FI = 10 HPs × 6D's / 5P's)</h2>
         <div class="score-badge">Classificação Clínico-Psicométrica: ${currentScores.classification} | Score Total: ${currentScores.totalScore}</div>
+
+        <div class="subscale-card" style="background: #f8fafc; border-left: 4px solid #00A3FF;">
+          <div style="font-size: 13px; margin-bottom: 6px;"><strong>Foco Contextual-Funcional:</strong> ${manualProfile.contextualFocus}</div>
+          <div style="font-size: 12.5px; color: #475569; margin-bottom: 4px;"><strong>Dimensões 6D:</strong> ${manualProfile.linked6Ds.join(', ')} &nbsp;|&nbsp; <strong>Pilares 5P:</strong> ${manualProfile.linked5Ps.join(', ')}</div>
+          <div style="font-size: 12.5px; color: #475569;"><strong>Sequência Recomendada no PDP:</strong> ${manualProfile.nextRecommendedTools.join(' • ')}</div>
+        </div>
         
         <div class="subscale-card">
           <h4>Detalhamento das Subescalas</h4>
@@ -3387,8 +3412,8 @@ export default function AssessmentWizard({
         <hr />
 
         <div class="ai-report">
-          <h2>Análise Técnica de Alta Inteligência Analítica (CBT G4 & Neurociência)</h2>
-          <div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;"><em>Este relatório foi gerado por IA calibrada com as orientações de Terapia Cognitivo-Comportamental de Quarta Geração e Neurociência Clínica.</em></div>
+          <h2>Análise Clínica Contextual-Funcional, THP &amp; Neurociência (7 Eixos)</h2>
+          <div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;"><em>Relatório gerado por IA calibrada com o Manual Diagnóstico Contextual-Funcional (Livro 1), Manual de Habilidades Psicológicas — THP/PDP (Livro 2), TCC de 4ª Geração e regras estritas de fidelidade psicométrica.</em></div>
           ${aiReportText ? aiReportText.replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>").replace(/## (.*)/g, "<h2>$1</h2>").replace(/### (.*)/g, "<h3>$1</h3>") : "<p>Laudo IA não anexado.</p>"}
         </div>
         
@@ -3402,7 +3427,7 @@ export default function AssessmentWizard({
                 : tool.id === "satisfacao_multidimensional"
                   ? { multidimSatisfaction, radarSubscales }
                   : tool.id === "radar_multidimensional"
-                    ? { skillsRadarSubscales }
+                    ? { radarSubscales }
                     : tool.id === "radar_habilidades"
                       ? { skillsRadarSubscales }
                       : tool.id === "exame_atributos_parentais"
@@ -3769,6 +3794,62 @@ export default function AssessmentWizard({
           {/* ======================================= */}
           {!isPlaceholder && step === 'evaluation' && (
             <div className="space-y-6">
+              {/* GUIA CLÍNICO CONTEXTUAL-FUNCIONAL & THP (MANUAIS POUBEL & RODRIGUES) */}
+              <div className="rounded-xl bg-gradient-to-r from-cyan-950/50 via-slate-950 to-emerald-950/40 border border-cyan-500/25 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowManualGuide((v) => !v)}
+                  className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/35 text-cyan-300 text-[10px] font-black font-mono uppercase">
+                      {manualProfile.code}
+                    </span>
+                    <span className="text-xs font-bold text-white">
+                      Guia Clínico dos Manuais — HP: <span className="text-emerald-300">{manualProfile.primaryHp}</span>
+                    </span>
+                    <span className="text-[10px] text-gray-400 hidden sm:inline">
+                      • {manualProfile.pdpStage}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                    {showManualGuide ? 'Ocultar guia ▲' : 'Ver guia & pergunta de ouro ▼'}
+                  </span>
+                </button>
+                {showManualGuide && (
+                  <div className="px-4 pb-4 pt-2 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-cyan-400">
+                        Referência &amp; Foco Contextual-Funcional
+                      </div>
+                      <p className="text-[11px] text-gray-300 leading-relaxed">{manualProfile.contextualFocus}</p>
+                      <p className="text-[10px] text-gray-400 font-mono">{manualProfile.manualRef}</p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                        Pergunta Clínica de Ouro &amp; Leitura
+                      </div>
+                      <p className="text-[11px] text-emerald-200 italic leading-relaxed">
+                        &ldquo;{manualProfile.goldenQuestion}&rdquo;
+                      </p>
+                      <p className="text-[10px] text-amber-300/90 leading-snug">
+                        <strong>Critério de Leitura:</strong> {manualProfile.interpretationRule}
+                      </p>
+                    </div>
+                    <div className="md:col-span-2 flex flex-wrap items-center gap-2 pt-1.5 border-t border-white/5 text-[10px] text-gray-300">
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+                        <strong>6D&apos;s:</strong> {manualProfile.linked6Ds.join(', ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">
+                        <strong>5P&apos;s:</strong> {manualProfile.linked5Ps.join(', ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+                        <strong>Próximas Fichas:</strong> {manualProfile.nextRecommendedTools.join(' • ')}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
               
               {/* --- IDAI QUESTIONNAIRE VIEW --- */}
               {tool.id === "idai" && (
@@ -7557,9 +7638,9 @@ export default function AssessmentWizard({
                   
                   {/* Cybernetic telemetry log */}
                   <div className="text-[9px] font-mono text-left bg-[#0c0d10] p-3 rounded border border-gray-900 text-gray-500 max-w-sm mx-auto space-y-1">
-                    <div>[INFO] Conectando ao modelo gemini-3.5-flash...</div>
-                    <div className="text-[#00A3FF] animate-pulse">[LOAD] Analisando TCC G4 & Circuitos Neurais...</div>
-                    <div>[CORE] Cruzando dados psicométricos de {patient.name}...</div>
+                    <div>[INFO] Conectando ao motor Contextual-Funcional &amp; THP (Gemini)...</div>
+                    <div className="text-[#00A3FF] animate-pulse">[LOAD] Cruzando {manualProfile.code} com 10 HPs, 6D&apos;s, 5P&apos;s e 6 Etapas do PDP...</div>
+                    <div>[CORE] Verificando polaridade e dados literais de {patient.name}...</div>
                   </div>
                 </div>
               ) : (
@@ -7583,7 +7664,7 @@ export default function AssessmentWizard({
                       className="bg-[#00A3FF] hover:bg-[#38bcfd] text-white font-bold px-6 py-3 rounded-md text-xs transition-all flex items-center gap-2 shadow-lg shadow-[#00A3FF]/20"
                     >
                       <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
-                      Gerar Relatório por IA (TCC & Neurociência)
+                      Gerar Relatório Contextual-Funcional &amp; THP (IA)
                     </button>
                   </div>
                 </div>
@@ -7640,10 +7721,10 @@ export default function AssessmentWizard({
                   <div className="flex justify-between items-start">
                     <div>
                       <h1 className="text-2xl font-black text-[#00A3FF] tracking-tight uppercase font-display">PsicoMetrik</h1>
-                      <div className="text-[10px] text-gray-600 font-mono tracking-widest uppercase">LAUDO NEUROCLÍNICO COMPLEMENTAR</div>
+                      <div className="text-[10px] text-gray-600 font-mono tracking-widest uppercase">LAUDO CONTEXTUAL-FUNCIONAL, THP &amp; PSICOMÉTRICO</div>
                     </div>
                     <div className="text-right text-xs text-gray-500 font-mono">
-                      <div>IDAI-SCORE INTEGRADO</div>
+                      <div>{manualProfile.code} • POUBEL &amp; RODRIGUES</div>
                       <div>Emissão: {new Date().toLocaleDateString("pt-BR")}</div>
                     </div>
                   </div>
@@ -7665,6 +7746,25 @@ export default function AssessmentWizard({
                   <div className="text-center sm:text-right">
                     <span className="text-gray-500 block">Métrica Bruta</span>
                     <strong className="text-sm font-bold text-[#00A3FF]">{currentScores.totalScore} PONTOS</strong>
+                  </div>
+                </div>
+
+                {/* Contextual-Functional & THP Clinical Reference Strip */}
+                <div className="p-4 rounded-lg bg-sky-50/70 border border-sky-200 text-xs space-y-1.5 text-gray-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className="text-sky-900 uppercase tracking-wider text-[11px]">
+                      Enquadramento nos Manuais — {manualProfile.code}
+                    </strong>
+                    <span className="text-[10px] font-mono text-sky-800">FI = (10 HPs × 6D&apos;s) / 5P&apos;s</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                    <div><strong>HP Principal:</strong> {manualProfile.primaryHp}</div>
+                    <div><strong>Etapa do PDP:</strong> {manualProfile.pdpStage}</div>
+                    <div><strong>6D&apos;s:</strong> {manualProfile.linked6Ds.join(', ')}</div>
+                    <div><strong>5P&apos;s:</strong> {manualProfile.linked5Ps.join(', ')}</div>
+                  </div>
+                  <div className="pt-1 border-t border-sky-200/70 text-[11px]">
+                    <strong>Próximas Fichas Sugeridas:</strong> {manualProfile.nextRecommendedTools.join(' • ')}
                   </div>
                 </div>
 
