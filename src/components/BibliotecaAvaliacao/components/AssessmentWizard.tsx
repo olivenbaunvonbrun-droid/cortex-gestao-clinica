@@ -27,6 +27,7 @@ import ExameModelosPessoaisView, { ExameModelosPessoaisState } from "./ExameMode
 import ExameMentalidadesSaudaveisView, { ExameMentalidadesSaudaveisState } from "./ExameMentalidadesSaudaveisView";
 import PdpMonitoringView from "./PdpMonitoringView";
 import PmeMonitoringView from "./PmeMonitoringView";
+import { ToolHistoryTab } from "./ToolHistoryTab";
 import { ClinicalSuggestionsButton } from "./ClinicalSuggestionsHelper";
 import { getPsicometrikManualProfile } from "../lib/psicometrikManualEnrichment";
 import { generatePsicometrikReport } from "../../../services/geminiService";
@@ -36,7 +37,8 @@ import {
   Sparkles, ShieldAlert, Cpu, Check, Play, Timer, CheckCircle, 
   RotateCcw, Sliders, ChevronRight, Save, Printer, Download,
   Users, Trash2, Plus, MessageSquare, AlertTriangle, HelpCircle,
-  Lightbulb, CheckSquare, ArrowRight, Minus, Square, Minimize2, Maximize2, X
+  Lightbulb, CheckSquare, ArrowRight, Minus, Square, Minimize2, Maximize2, X,
+  Cloud, History
 } from "lucide-react";
 
 interface AssessmentWizardProps {
@@ -44,6 +46,9 @@ interface AssessmentWizardProps {
   tool: Tool;
   onClose: () => void;
   onSaveReport: (report: Report) => void;
+  savedToolReports?: Report[];
+  onDeleteReport?: (id: string) => void;
+  initialReport?: Report | null;
   prefilledPatient?: PatientInfo | null;
   windowId?: string;
   isMinimized?: boolean;
@@ -231,6 +236,9 @@ export default function AssessmentWizard({
   tool, 
   onClose, 
   onSaveReport,
+  savedToolReports = [],
+  onDeleteReport,
+  initialReport = null,
   prefilledPatient,
   windowId,
   isMinimized = false,
@@ -246,11 +254,15 @@ export default function AssessmentWizard({
   onMinimize,
   onMaximize
 }: AssessmentWizardProps) {
-  // Wizard Steps: 'patient' | 'evaluation' | 'results' | 'report'
-  const [step, setStep] = useState<'patient' | 'evaluation' | 'results' | 'report'>(
-    prefilledPatient ? 'evaluation' : 'patient'
+  // Wizard Steps: 'patient' | 'evaluation' | 'results' | 'report' | 'history'
+  const [step, setStep] = useState<'patient' | 'evaluation' | 'results' | 'report' | 'history'>(
+    prefilledPatient || initialReport ? 'evaluation' : 'patient'
   );
-  const [reportId] = useState(() => "rep_" + Math.random().toString(36).substring(2, 11));
+  const [reportId, setReportId] = useState(() => initialReport?.id || ("rep_" + Math.random().toString(36).substring(2, 11)));
+  const [editingReportId, setEditingReportId] = useState<string | null>(initialReport?.id || null);
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+  const isHydratingDraftRef = useRef(true);
+  const didInitialHydrateRef = useRef(false);
 
   // Dragging event handlers for the title bar
   const startDrag = (e: React.MouseEvent) => {
@@ -1337,8 +1349,252 @@ export default function AssessmentWizard({
 
   // Initialize Questionnaire values (with automatic draft restoration from localStorage)
   const draftPatientKey = (patient?.name || 'default').trim().toLowerCase().replace(/\s+/g, '_');
+  const universalDraftKey = `cortex_psicometrik_draft_${tool.id}_${draftPatientKey}`;
 
+  const getCurrentToolPayload = (): any => {
+    switch (tool.id) {
+      case "idai": return idaiAnswers;
+      case "efca": return efcaAnswers;
+      case "avaliacao_central": return { disfunctionalSituations, signatureStrengths, maladaptiveSchemes, psychologicalSkills, curativeSituations };
+      case "genealogia_atributos": return { genealogyData };
+      case "linha_vida": return { lifeLineEvents };
+      case "satisfacao_multidimensional": return { multidimSatisfaction, radarSubscales };
+      case "radar_multidimensional": return { radarSubscales };
+      case "radar_habilidades": return { skillsRadarSubscales };
+      case "exame_atributos_parentais": return { parentalCaregivers };
+      case "exame_evidencias_cognicao": return { cognitiveEvidence };
+      case "reestruturacao_semantica": return { semanticRestructuring };
+      case "exame_desenvolvimento_autoestima": return { selfEsteem };
+      case "cartao_enfrentamento": return { copingCards };
+      case "despolarizacao_alternativas": return { despolarizacao };
+      case "espectro_cognitivo": return { espectroCognitivo };
+      case "rid_interacoes": return { ridInteracoes };
+      case "transicao_mecanismo": return { transicaoMecanismo };
+      case "exame_duplo_vantagens": return { exameDuploVantagens };
+      case "exame_feedbacks_entrevista": return { exameFeedbacksEntrevista };
+      case "exame_atributos_pessoais": return { exameAtributosPessoais };
+      case "exame_singulares_compartilhadas": return { exameSingularesCompartilhadas };
+      case "exame_provisao_emocional": return { exameProvisaoEmocional };
+      case "exame_atitudes_dimensoes": return { exameAtitudesDimensoes };
+      case "exame_reacoes_sociais": return { exameReacoesSociais };
+      case "hierarquia_exposicao_enfrentamento": return { exameHierarquiaExposicao };
+      case "analise_modelos_pessoais": return { exameModelosPessoais };
+      case "mentalidades_hedonismo_responsavel": return { mentalidadesHedonismo };
+      case "mentalidades_autoconhecimento": return { mentalidadesAutoconhecimento };
+      case "mentalidades_autoestima": return { mentalidadesAutoestima };
+      case "mentalidades_raciocinio_otimista": return { mentalidadesRaciocinioOtimista };
+      case "mentalidades_autorregulacao_emocional": return { mentalidadesAutorregulacaoEmocional };
+      case "mentalidades_imunidade_social": return { mentalidadesImunidadeSocial };
+      case "mentalidades_resolutividade_enfrentamento": return { mentalidadesResolutividadeEnfrentamento };
+      case "mentalidades_autocontrole": return { mentalidadesAutocontrole };
+      case "mentalidades_sociabilidade": return { mentalidadesSociabilidade };
+      case "mentalidades_sensibilidade_social": return { mentalidadesSensibilidadeSocial };
+      case "analise_criticos": return { criticList };
+      case "exame_feedbacks": return { feedbackSelfRatings, feedbackObservers, feedbackSituations, customFeedbackLabels };
+      case "mapeamento_estressores": return { stressorsList, stressorHierarchy };
+      case "acompanhamento_pdp": return { pdpState };
+      case "acompanhamento_pme": return { pmeState };
+      default: return {};
+    }
+  };
+
+  const hydrateToolPayload = (raw: any) => {
+    if (!raw || typeof raw !== 'object') return;
+    isHydratingDraftRef.current = true;
+    try {
+      switch (tool.id) {
+        case "idai":
+          if (Object.keys(raw).length > 0) setIdaiAnswers(raw);
+          break;
+        case "efca":
+          if (Object.keys(raw).length > 0) setEfcaAnswers(raw);
+          break;
+        case "avaliacao_central":
+          if (raw.disfunctionalSituations) setDisfunctionalSituations(raw.disfunctionalSituations);
+          if (raw.signatureStrengths) setSignatureStrengths(raw.signatureStrengths);
+          if (raw.maladaptiveSchemes) setMaladaptiveSchemes(raw.maladaptiveSchemes);
+          if (raw.psychologicalSkills) setPsychologicalSkills(raw.psychologicalSkills);
+          if (raw.curativeSituations) setCurativeSituations(raw.curativeSituations);
+          break;
+        case "genealogia_atributos":
+          if (raw.genealogyData) setGenealogyData(raw.genealogyData);
+          break;
+        case "linha_vida":
+          if (raw.lifeLineEvents) setLifeLineEvents(raw.lifeLineEvents);
+          break;
+        case "satisfacao_multidimensional":
+          if (raw.multidimSatisfaction) setMultidimSatisfaction(raw.multidimSatisfaction);
+          if (raw.radarSubscales) setRadarSubscales(raw.radarSubscales);
+          break;
+        case "radar_multidimensional":
+          if (raw.radarSubscales) setRadarSubscales(raw.radarSubscales);
+          break;
+        case "radar_habilidades":
+          if (raw.skillsRadarSubscales) setSkillsRadarSubscales(raw.skillsRadarSubscales);
+          break;
+        case "exame_atributos_parentais":
+          if (raw.parentalCaregivers) setParentalCaregivers(raw.parentalCaregivers);
+          break;
+        case "exame_evidencias_cognicao":
+          if (raw.cognitiveEvidence) setCognitiveEvidence(raw.cognitiveEvidence);
+          break;
+        case "reestruturacao_semantica":
+          if (raw.semanticRestructuring) setSemanticRestructuring(raw.semanticRestructuring);
+          break;
+        case "exame_desenvolvimento_autoestima":
+          if (raw.selfEsteem) setSelfEsteem(raw.selfEsteem);
+          break;
+        case "cartao_enfrentamento":
+          if (raw.copingCards) setCopingCards(raw.copingCards);
+          break;
+        case "despolarizacao_alternativas":
+          if (raw.despolarizacao) setDespolarizacao(raw.despolarizacao);
+          break;
+        case "espectro_cognitivo":
+          if (raw.espectroCognitivo) setEspectroCognitivo(raw.espectroCognitivo);
+          break;
+        case "rid_interacoes":
+          if (raw.ridInteracoes) setRidInteracoes(raw.ridInteracoes);
+          break;
+        case "transicao_mecanismo":
+          if (raw.transicaoMecanismo) setTransicaoMecanismo(raw.transicaoMecanismo);
+          break;
+        case "exame_duplo_vantagens":
+          if (raw.exameDuploVantagens) setExameDuploVantagens(raw.exameDuploVantagens);
+          break;
+        case "exame_feedbacks_entrevista":
+          if (raw.exameFeedbacksEntrevista) setExameFeedbacksEntrevista(raw.exameFeedbacksEntrevista);
+          break;
+        case "exame_atributos_pessoais":
+          if (raw.exameAtributosPessoais) setExameAtributosPessoais(raw.exameAtributosPessoais);
+          break;
+        case "exame_singulares_compartilhadas":
+          if (raw.exameSingularesCompartilhadas) setExameSingularesCompartilhadas(raw.exameSingularesCompartilhadas);
+          break;
+        case "exame_provisao_emocional":
+          if (raw.exameProvisaoEmocional) setExameProvisaoEmocional(raw.exameProvisaoEmocional);
+          break;
+        case "exame_atitudes_dimensoes":
+          if (raw.exameAtitudesDimensoes) setExameAtitudesDimensoes(raw.exameAtitudesDimensoes);
+          break;
+        case "exame_reacoes_sociais":
+          if (raw.exameReacoesSociais) setExameReacoesSociais(raw.exameReacoesSociais);
+          break;
+        case "hierarquia_exposicao_enfrentamento":
+          if (raw.exameHierarquiaExposicao) setExameHierarquiaExposicao(raw.exameHierarquiaExposicao);
+          break;
+        case "analise_modelos_pessoais":
+          if (raw.exameModelosPessoais) setExameModelosPessoais(raw.exameModelosPessoais);
+          break;
+        case "mentalidades_hedonismo_responsavel":
+          if (raw.mentalidadesHedonismo) setMentalidadesHedonismo(raw.mentalidadesHedonismo);
+          break;
+        case "mentalidades_autoconhecimento":
+          if (raw.mentalidadesAutoconhecimento) setMentalidadesAutoconhecimento(raw.mentalidadesAutoconhecimento);
+          break;
+        case "mentalidades_autoestima":
+          if (raw.mentalidadesAutoestima) setMentalidadesAutoestima(raw.mentalidadesAutoestima);
+          break;
+        case "mentalidades_raciocinio_otimista":
+          if (raw.mentalidadesRaciocinioOtimista) setMentalidadesRaciocinioOtimista(raw.mentalidadesRaciocinioOtimista);
+          break;
+        case "mentalidades_autorregulacao_emocional":
+          if (raw.mentalidadesAutorregulacaoEmocional) setMentalidadesAutorregulacaoEmocional(raw.mentalidadesAutorregulacaoEmocional);
+          break;
+        case "mentalidades_imunidade_social":
+          if (raw.mentalidadesImunidadeSocial) setMentalidadesImunidadeSocial(raw.mentalidadesImunidadeSocial);
+          break;
+        case "mentalidades_resolutividade_enfrentamento":
+          if (raw.mentalidadesResolutividadeEnfrentamento) setMentalidadesResolutividadeEnfrentamento(raw.mentalidadesResolutividadeEnfrentamento);
+          break;
+        case "mentalidades_autocontrole":
+          if (raw.mentalidadesAutocontrole) setMentalidadesAutocontrole(raw.mentalidadesAutocontrole);
+          break;
+        case "mentalidades_sociabilidade":
+          if (raw.mentalidadesSociabilidade) setMentalidadesSociabilidade(raw.mentalidadesSociabilidade);
+          break;
+        case "mentalidades_sensibilidade_social":
+          if (raw.mentalidadesSensibilidadeSocial) setMentalidadesSensibilidadeSocial(raw.mentalidadesSensibilidadeSocial);
+          break;
+        case "analise_criticos":
+          if (raw.criticList) setCriticList(raw.criticList);
+          break;
+        case "exame_feedbacks":
+          if (raw.feedbackSelfRatings) setFeedbackSelfRatings(raw.feedbackSelfRatings);
+          if (raw.feedbackObservers) setFeedbackObservers(raw.feedbackObservers);
+          if (raw.feedbackSituations) setFeedbackSituations(raw.feedbackSituations);
+          if (raw.customFeedbackLabels) setCustomFeedbackLabels(raw.customFeedbackLabels);
+          break;
+        case "mapeamento_estressores":
+          if (raw.stressorsList) setStressorsList(raw.stressorsList);
+          if (raw.stressorHierarchy) setStressorHierarchy(raw.stressorHierarchy);
+          break;
+        case "acompanhamento_pdp":
+          if (raw.pdpState) setPdpState(raw.pdpState);
+          break;
+        case "acompanhamento_pme":
+          if (raw.pmeState) setPmeState(raw.pmeState);
+          break;
+      }
+    } finally {
+      window.setTimeout(() => {
+        isHydratingDraftRef.current = false;
+      }, 250);
+    }
+  };
+
+  const clearToolDraft = () => {
+    try {
+      localStorage.removeItem(universalDraftKey);
+      if (tool.id === "idai") localStorage.removeItem(`cortex_scale_draft_idai_${draftPatientKey}`);
+      if (tool.id === "efca") localStorage.removeItem(`cortex_scale_draft_efca_${draftPatientKey}`);
+      setLastAutoSavedAt(null);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Universal Draft / Initial Report Hydration
   useEffect(() => {
+    isHydratingDraftRef.current = true;
+
+    if (initialReport && initialReport.toolId === tool.id) {
+      if (initialReport.patientName) {
+        setPatient(prev => ({
+          ...prev,
+          name: initialReport.patientName,
+          age: initialReport.patientAge || prev.age,
+          gender: initialReport.patientGender || prev.gender,
+        }));
+      }
+      setReportId(initialReport.id);
+      setEditingReportId(initialReport.id);
+      setAiReportText(initialReport.aiReportText || "");
+      hydrateToolPayload(initialReport.rawAnswers);
+      setStep('evaluation');
+      didInitialHydrateRef.current = true;
+      return;
+    }
+
+    // Try universal draft first
+    try {
+      const savedUniversal = localStorage.getItem(universalDraftKey);
+      if (savedUniversal) {
+        const parsed = JSON.parse(savedUniversal);
+        if (parsed && parsed.rawAnswers) {
+          hydrateToolPayload(parsed.rawAnswers);
+          if (parsed.savedAt) setLastAutoSavedAt(parsed.savedAt);
+          if (!didInitialHydrateRef.current) {
+            toast("Rascunho anterior restaurado automaticamente.", { icon: "☁️", duration: 2500 });
+            didInitialHydrateRef.current = true;
+          }
+          return;
+        }
+      }
+    } catch {
+      // fallback below
+    }
+
     if (tool.id === "idai") {
       const storageKey = `cortex_scale_draft_idai_${draftPatientKey}`;
       try {
@@ -1347,6 +1603,8 @@ export default function AssessmentWizard({
           const parsed = JSON.parse(saved);
           if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
             setIdaiAnswers(parsed);
+            window.setTimeout(() => { isHydratingDraftRef.current = false; }, 250);
+            didInitialHydrateRef.current = true;
             return;
           }
         }
@@ -1364,6 +1622,8 @@ export default function AssessmentWizard({
           const parsed = JSON.parse(saved);
           if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
             setEfcaAnswers(parsed);
+            window.setTimeout(() => { isHydratingDraftRef.current = false; }, 250);
+            didInitialHydrateRef.current = true;
             return;
           }
         }
@@ -1374,7 +1634,60 @@ export default function AssessmentWizard({
       EFCA_QUESTIONS.forEach(e => { initial[e.id] = 3; }); // Mid rating
       setEfcaAnswers(initial);
     }
-  }, [tool.id, draftPatientKey]);
+
+    didInitialHydrateRef.current = true;
+    window.setTimeout(() => { isHydratingDraftRef.current = false; }, 250);
+  }, [tool.id, draftPatientKey, initialReport?.id]);
+
+  // Universal Debounced Auto-Save for ALL PsicoMetrik tools
+  const currentPayloadSerialized = JSON.stringify(getCurrentToolPayload());
+  useEffect(() => {
+    if (isHydratingDraftRef.current || tool.status === "pending") return undefined;
+    const timer = window.setTimeout(() => {
+      try {
+        const nowTime = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        const payload = JSON.parse(currentPayloadSerialized);
+        localStorage.setItem(
+          universalDraftKey,
+          JSON.stringify({
+            rawAnswers: payload,
+            savedAt: nowTime,
+            updatedAt: Date.now(),
+          })
+        );
+        setLastAutoSavedAt(nowTime);
+      } catch {
+        // ignore storage quota errors
+      }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [currentPayloadSerialized, universalDraftKey, tool.status]);
+
+  const handleEditSavedReport = (rep: Report) => {
+    setReportId(rep.id);
+    setEditingReportId(rep.id);
+    setAiReportText(rep.aiReportText || "");
+    if (rep.patientName) {
+      setPatient(prev => ({
+        ...prev,
+        name: rep.patientName,
+        age: rep.patientAge || prev.age,
+        gender: rep.patientGender || prev.gender,
+      }));
+    }
+    hydrateToolPayload(rep.rawAnswers);
+    setStep('evaluation');
+    toast.success(`Teste de ${rep.evaluationDate} reaberto para edição.`);
+  };
+
+  const handleStartNewApplication = () => {
+    setReportId("rep_" + Math.random().toString(36).substring(2, 11));
+    setEditingReportId(null);
+    setAiReportText("");
+    clearToolDraft();
+    setStep('evaluation');
+    toast.success("Nova aplicação iniciada.");
+  };
 
   // Handle questionnaire change (with automatic localStorage persistence)
   const handleIdaiChange = (qid: string, val: number) => {
@@ -3019,15 +3332,13 @@ export default function AssessmentWizard({
   };
 
   const handleHeaderBack = () => {
-    if (step === 'patient') {
-      if (window.confirm("Deseja fechar esta avaliação? Todo o progresso deste teste será perdido.")) {
-        onClose();
-      }
+    if (step === 'history') {
+      setStep(patient.name || prefilledPatient ? 'evaluation' : 'patient');
+    } else if (step === 'patient') {
+      onClose();
     } else if (step === 'evaluation') {
       if (prefilledPatient) {
-        if (window.confirm("Deseja fechar esta avaliação? Todo o progresso deste teste será perdido.")) {
-          onClose();
-        }
+        onClose();
       } else {
         setStep('patient');
       }
@@ -3196,6 +3507,8 @@ export default function AssessmentWizard({
         createdAt: new Date().toISOString()
       };
       onSaveReport(report);
+      clearToolDraft();
+      setEditingReportId(report.id);
       toast.success("Laudo gerado e salvo automaticamente no prontuário!");
 
       setStep('report');
@@ -3307,6 +3620,8 @@ export default function AssessmentWizard({
     };
 
     onSaveReport(report);
+    clearToolDraft();
+    toast.success(editingReportId ? "Avaliação atualizada no histórico com sucesso!" : "Avaliação salva no histórico com sucesso!");
     onClose();
   };
 
@@ -3570,10 +3885,52 @@ export default function AssessmentWizard({
             </div>
           </div>
           
-          <div className="flex items-center gap-4">
-            {/* Active step indicators */}
+          <div className="flex items-center gap-3">
+            {/* Auto-save indicator + Editing pill */}
             {!isPlaceholder && (
-              <div className="hidden sm:flex items-center gap-2 text-xs font-mono">
+              <div className="hidden md:flex items-center gap-2">
+                {editingReportId && (
+                  <span className="text-[10px] font-mono uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                    Editando registro salvo
+                  </span>
+                )}
+                <span
+                  className="text-[10px] font-mono text-emerald-400/90 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1"
+                  title="Seu progresso é salvo automaticamente neste navegador"
+                >
+                  <Cloud className="w-3 h-3" />
+                  {lastAutoSavedAt ? `Salvo às ${lastAutoSavedAt}` : "Auto-save ativo"}
+                </span>
+              </div>
+            )}
+
+            {/* Tool-specific History & Comparison Toggle */}
+            {!isPlaceholder && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setStep(step === 'history' ? 'evaluation' : 'history');
+                }}
+                className={`text-xs font-medium px-2.5 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 ${
+                  step === 'history'
+                    ? 'bg-[#00A3FF] text-gray-950 border-[#00A3FF] font-bold'
+                    : 'bg-gray-900 hover:bg-gray-800 text-gray-300 border-gray-800'
+                }`}
+                title="Consultar histórico salvo, editar aplicações anteriores ou comparar evolução"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Histórico</span>
+                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                  step === 'history' ? 'bg-gray-950/20 text-gray-950' : 'bg-gray-800 text-[#00A3FF]'
+                }`}>
+                  {savedToolReports.length}
+                </span>
+              </button>
+            )}
+
+            {/* Active step indicators */}
+            {!isPlaceholder && step !== 'history' && (
+              <div className="hidden lg:flex items-center gap-2 text-xs font-mono">
                 <span className={step === 'patient' ? "text-[#00A3FF] font-bold" : "text-gray-500"}>1. Perfil</span>
                 <ChevronRight className="w-3 text-gray-700" />
                 <span className={step === 'evaluation' ? "text-[#00A3FF] font-bold" : "text-gray-500"}>2. Coleta</span>
@@ -3610,12 +3967,10 @@ export default function AssessmentWizard({
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (window.confirm("Deseja fechar esta avaliação? Todo o progresso de respostas deste teste será perdido.")) {
-                      onClose();
-                    }
+                    onClose();
                   }}
                   className="text-gray-500 hover:text-red-500 hover:bg-red-500/15 p-1 rounded transition-colors"
-                  title="Fechar"
+                  title="Fechar (seu rascunho é preservado automaticamente)"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -7870,10 +8225,25 @@ export default function AssessmentWizard({
                   onClick={handleSaveDossier}
                   className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-2 rounded text-xs transition-colors"
                 >
-                  Finalizar & Salvar Dossier
+                  {editingReportId ? "Atualizar Dossier Salvo" : "Finalizar & Salvar Dossier"}
                 </button>
               </div>
             </div>
+          )}
+
+          {/* ======================================= */}
+          {/* STEP: PER-TOOL HISTORY & COMPARISON     */}
+          {/* ======================================= */}
+          {!isPlaceholder && step === 'history' && (
+            <ToolHistoryTab
+              toolTitle={tool.title}
+              reports={savedToolReports}
+              editingReportId={editingReportId}
+              onNewApplication={handleStartNewApplication}
+              onEditReport={handleEditSavedReport}
+              onDeleteReport={onDeleteReport}
+              onBackToForm={() => setStep(patient.name || prefilledPatient ? 'evaluation' : 'patient')}
+            />
           )}
 
         </div>

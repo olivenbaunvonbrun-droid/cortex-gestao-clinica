@@ -13,6 +13,7 @@ interface HistoryPanelProps {
   onDeleteReport: (id: string) => void;
   onUpdateReport: (report: Report) => void;
   onImportReports: (imported: Report[]) => void;
+  onEditReportInTool?: (report: Report) => void;
 }
 
 function renderAnswersMirrorHtml(toolId: string, rawAnswers: any): string {
@@ -131,7 +132,8 @@ export default function HistoryPanel({
   reports,
   onDeleteReport,
   onUpdateReport,
-  onImportReports
+  onImportReports,
+  onEditReportInTool
 }: HistoryPanelProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeReport, setActiveReport] = useState<Report | null>(null);
@@ -501,12 +503,22 @@ export default function HistoryPanel({
                       </>
                     ) : (
                       <>
+                        {onEditReportInTool && (
+                          <button
+                            onClick={() => onEditReportInTool(activeReport)}
+                            className="bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded text-xs font-semibold transition-colors flex items-center gap-1"
+                            title="Reabrir esta avaliação preenchida no formulário original da ferramenta para editar respostas e recalcular"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Reabrir na Ferramenta
+                          </button>
+                        )}
                         <button
                           onClick={() => setIsEditingNotes(true)}
                           className="bg-gray-900 hover:bg-gray-800 text-gray-300 border border-gray-800 px-3 py-1.5 rounded text-xs transition-colors flex items-center gap-1"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          Editar
+                          Editar Texto
                         </button>
                         
                         <button

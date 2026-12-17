@@ -27,6 +27,7 @@ export default function App({ activePatientId, lockPatient, userId, onClose }: B
   interface WindowState {
     id: string;
     tool: Tool;
+    initialReport?: Report | null;
     isMinimized: boolean;
     isMaximized: boolean;
     x: number;
@@ -222,6 +223,48 @@ export default function App({ activePatientId, lockPatient, userId, onClose }: B
     setActiveWindowId(newWindow.id);
   };
 
+  // Reopen a saved report directly inside its tool window for full form editing
+  const handleEditReportInTool = (report: Report) => {
+    const targetTool = tools.find(t => t.id === report.toolId);
+    if (!targetTool) {
+      toast.error("Ferramenta correspondente não encontrada no catálogo.");
+      return;
+    }
+    const highestZ = openWindows.reduce((max, w) => Math.max(max, w.zIndex), 10);
+    const existing = openWindows.find(w => w.tool.id === targetTool.id);
+    if (existing) {
+      setOpenWindows(prev =>
+        prev.map(w =>
+          w.id === existing.id
+            ? { ...w, initialReport: report, isMinimized: false, zIndex: highestZ + 1 }
+            : w
+        )
+      );
+      setActiveWindowId(existing.id);
+    } else {
+      const offset = openWindows.length * 25;
+      const initialWidth = Math.min(window.innerWidth - 40, 880);
+      const initialHeight = Math.min(window.innerHeight - 100, 620);
+      const initialX = Math.max(20, (window.innerWidth - initialWidth) / 2 + (offset % 150));
+      const initialY = Math.max(60, (window.innerHeight - initialHeight) / 2 - 20 + ((offset * 1.2) % 100));
+      const newWindow: WindowState = {
+        id: `${targetTool.id}_${Date.now()}`,
+        tool: targetTool,
+        initialReport: report,
+        isMinimized: false,
+        isMaximized: false,
+        x: initialX,
+        y: initialY,
+        width: initialWidth,
+        height: initialHeight,
+        zIndex: highestZ + 1,
+      };
+      setOpenWindows(prev => [...prev, newWindow]);
+      setActiveWindowId(newWindow.id);
+    }
+    setCurrentTab('catalog');
+  };
+
   const handleFocusWindow = (id: string) => {
     const highestZ = openWindows.reduce((max, w) => Math.max(max, w.zIndex), 10);
     setOpenWindows(prev => prev.map(w => w.id === id ? { ...w, zIndex: highestZ + 1 } : w));
@@ -383,6 +426,7 @@ export default function App({ activePatientId, lockPatient, userId, onClose }: B
               onDeleteReport={handleDeleteReport}
               onUpdateReport={handleUpdateReport}
               onImportReports={handleImportReports}
+              onEditReportInTool={handleEditReportInTool}
             />
           </main>
         )
@@ -395,6 +439,9 @@ export default function App({ activePatientId, lockPatient, userId, onClose }: B
           windowId={win.id}
           tool={win.tool}
           prefilledPatient={activePatient}
+          savedToolReports={reports.filter(r => r.toolId === win.tool.id)}
+          onDeleteReport={handleDeleteReport}
+          initialReport={win.initialReport || null}
           isMinimized={win.isMinimized}
           isMaximized={win.isMaximized}
           x={win.x}
