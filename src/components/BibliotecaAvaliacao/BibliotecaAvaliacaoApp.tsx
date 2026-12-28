@@ -16,10 +16,11 @@ interface BibliotecaAvaliacaoAppProps {
   activePatientId?: string;
   lockPatient?: boolean;
   userId?: string;
+  embeddedToolId?: string;
   onClose?: () => void;
 }
 
-export default function App({ activePatientId, lockPatient, userId, onClose }: BibliotecaAvaliacaoAppProps) {
+export default function App({ activePatientId, lockPatient, userId, embeddedToolId, onClose }: BibliotecaAvaliacaoAppProps) {
   // Navigation: 'catalog' | 'history'
   const [currentTab, setCurrentTab] = useState<'catalog' | 'history'>('catalog');
   const [isSaving, setIsSaving] = useState(false);
@@ -356,6 +357,32 @@ export default function App({ activePatientId, lockPatient, userId, onClose }: B
       handleSelectTool(idaiTool);
     }
   };
+
+  // If embeddedToolId is specified (e.g. PDP or PME inside Ecossistema THP), render that real tool directly inline
+  if (embeddedToolId) {
+    const targetTool = tools.find(t => t.id === embeddedToolId);
+    if (!targetTool) {
+      return (
+        <div className="p-8 text-center text-sm text-gray-400">
+          Ferramenta "{embeddedToolId}" não encontrada na biblioteca.
+        </div>
+      );
+    }
+    return (
+      <div className="w-full h-full flex flex-col overflow-hidden bg-[#111217]">
+        <AssessmentWizard
+          key={`${targetTool.id}_${selectedPatientId || 'none'}`}
+          tool={targetTool}
+          inline={true}
+          prefilledPatient={activePatient}
+          savedToolReports={reports.filter(r => r.toolId === targetTool.id)}
+          onDeleteReport={handleDeleteReport}
+          onClose={() => { if (onClose) onClose(); }}
+          onSaveReport={handleSaveReport}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="absolute inset-0 overflow-y-auto bg-[#0c0d10] text-[#f3f4f6]" id="app-root-view">

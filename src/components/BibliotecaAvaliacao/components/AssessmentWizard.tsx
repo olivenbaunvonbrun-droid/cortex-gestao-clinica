@@ -49,6 +49,7 @@ interface AssessmentWizardProps {
   savedToolReports?: Report[];
   onDeleteReport?: (id: string) => void;
   initialReport?: Report | null;
+  inline?: boolean;
   prefilledPatient?: PatientInfo | null;
   windowId?: string;
   isMinimized?: boolean;
@@ -239,6 +240,7 @@ export default function AssessmentWizard({
   savedToolReports = [],
   onDeleteReport,
   initialReport = null,
+  inline = false,
   prefilledPatient,
   windowId,
   isMinimized = false,
@@ -3832,7 +3834,7 @@ export default function AssessmentWizard({
   // Check if placeholder slot was selected
   const isPlaceholder = tool.status === "pending";
 
-  const isWindowed = !!windowId;
+  const isWindowed = !!windowId && !inline;
 
   const windowStyle: React.CSSProperties = isWindowed ? {
     left: isMaximized ? 0 : x,
@@ -3845,15 +3847,23 @@ export default function AssessmentWizard({
     maxHeight: isMaximized ? "calc(100vh - 48px)" : "none",
   } : {};
 
-  const cardClassName = isWindowed 
-    ? "bg-[#111217] border border-gray-800 rounded-xl flex flex-col overflow-hidden shadow-2xl pointer-events-auto relative select-none animate-fadeIn flex-1"
-    : "bg-[#111217] border border-gray-800 rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl relative";
+  const cardClassName = inline
+    ? "bg-[#111217] w-full h-full flex flex-col overflow-hidden relative"
+    : isWindowed 
+      ? "bg-[#111217] border border-gray-800 rounded-xl flex flex-col overflow-hidden shadow-2xl pointer-events-auto relative select-none animate-fadeIn flex-1"
+      : "bg-[#111217] border border-gray-800 rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl relative";
 
   const cardStyle = isWindowed ? windowStyle : {};
 
   return (
     <div 
-      className={isWindowed ? "fixed inset-0 z-50 pointer-events-none" : "fixed inset-0 z-50 bg-[#0c0d10]/95 flex items-center justify-center p-4 overflow-y-auto pointer-events-auto"}
+      className={
+        inline
+          ? "w-full h-full flex flex-col overflow-hidden"
+          : isWindowed
+            ? "fixed inset-0 z-50 pointer-events-none"
+            : "fixed inset-0 z-50 bg-[#0c0d10]/95 flex items-center justify-center p-4 overflow-y-auto pointer-events-auto"
+      }
       id="assessment-wizard-viewport"
     >
       <div 
