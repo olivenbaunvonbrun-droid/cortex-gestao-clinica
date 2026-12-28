@@ -20,10 +20,13 @@ import {
   Upload,
   X,
   Loader2,
-  ListFilter
+  ListFilter,
+  CheckCircle2,
+  RefreshCw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PatientData, PciRecord, PciPhase } from './types';
+import { buildPciAutoFillFromProntuario, PciAutoFillResult } from './lib/pciAutoFillEngine';
 import { analyzePciAssessment, generateClinicalFieldFilling, generateClinicalFieldQuestions } from '../../services/geminiService';
 import { ClinicalQuestionsModal, QuestionItem } from '../Common/ClinicalQuestionsModal';
 import { UnifiedSelectionBoard } from '../Common/UnifiedSelectionBoard';
@@ -129,6 +132,74 @@ export default function PlanoClinicoIntegradoApp({ activePatientId, lockPatient 
   const [sessionRecords, setSessionRecords] = useState<any[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [isExtractingSession, setIsExtractingSession] = useState(false);
+
+  // Autopreenchimento determinístico via RIDs + IHS + YSQ + IHP do Prontuário
+  const [prontuarioAutoFill, setProntuarioAutoFill] = useState<PciAutoFillResult | null>(null);
+  const [isLoadingAutoFill, setIsLoadingAutoFill] = useState(false);
+  const [showAutoFillPreview, setShowAutoFillPreview] = useState(false);
+  const [selectedAutoFillKeys, setSelectedAutoFillKeys] = useState<string[]>([]);
+  const [autoFillOverwrite, setAutoFillOverwrite] = useState(false);
+
+  const loadProntuarioAutoFill = async (pid: string) => {
+    if (!pid) {
+      setProntuarioAutoFill(null);
+      setSelectedAutoFillKeys([]);
+      return;
+    }
+    setIsLoadingAutoFill(true);
+    try {
+      const res = await buildPciAutoFillFromProntuario(pid);
+      setProntuarioAutoFill(res);
+      setSelectedAutoFillKeys(res.items.map((it) => String(it.key)));
+    } catch (err) {
+      console.error('Erro ao escanear RIDs e escalas para o PCI:', err);
+    } finally {
+      setIsLoadingAutoFill(false);
+    }
+  };
+
+  useEffect(() => {
+    loadProntuarioAutoFill(selectedPatientId);
+  }, [selectedPatientId]);
+
+  const applyProntuarioAutoFill = (overwrite: boolean, keysToApply?: string[]) => {
+    if (!prontuarioAutoFill || prontuarioAutoFill.items.length === 0) {
+      toast.error('Nenhum dado de RID, IHS, YSQ ou IHP encontrado no prontuário deste paciente.');
+      return;
+    }
+    const allowedKeys = new Set(keysToApply || selectedAutoFillKeys);
+    let appliedCount = 0;
+
+    setFormState((prev) => {
+      const next = { ...prev } as any;
+      for (const item of prontuarioAutoFill.items) {
+        if (!allowedKeys.has(String(item.key))) continue;
+        const currentVal = next[item.key];
+        const isEmpty =
+          currentVal === undefined ||
+          currentVal === null ||
+          (typeof currentVal === 'string' && currentVal.trim() === '') ||
+          (item.key === 'ridEmocaoIntensidade' && currentVal === 50);
+
+        if (overwrite || isEmpty) {
+          next[item.key] = item.value;
+          appliedCount++;
+        }
+      }
+      return next;
+    });
+
+    if (appliedCount > 0) {
+      toast.success(
+        `${appliedCount} campo(s) do PCI preenchido(s) automaticamente com dados reais de RIDs e escalas!`
+      );
+      setShowAutoFillPreview(false);
+    } else {
+      toast('Todos os campos selecionados já estavam preenchidos. Ative "Substituir existentes" para atualizar.', {
+        icon: 'ℹ️',
+      });
+    }
+  };
 
   // Estados dos botões de preenchimento e perguntas clínicas para o PCI
   const [fillingLabel, setFillingLabel] = useState<string | null>(null);
@@ -1015,6 +1086,152 @@ Encaminhamentos: ${cleanHtml(f.encaminhamentos)}
                   {/* LEFT SCROLLABLE FORM COLUMN */}
                   <div className="flex-1 overflow-y-auto bg-bg-deep p-6 md:p-8 scroller-hide select-text">
                     <div className="max-w-4xl mx-auto space-y-8 pb-24">
+                      {/* AUTOPREENCHIMENTO DETERMINÍSTICO VIA RIDS + IHS + YSQ + IHP */}
+                      <div className="p-4 bg-gradient-to-br from-emerald-950/35 via-bg-card/95 to-cyan-950/25 border border-emerald-500/35 rounded-[2rem] space-y-3 shadow-lg">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                              <Sparkles size={13} />
+                              Autopreenchimento Clínico • RIDs + Escalas (IHS, YSQ, IHP)
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                              <span className={cn(
+                                'px-2 py-0.5 rounded-full border',
+                                (prontuarioAutoFill?.sources.ridCount || 0) > 0
+                                  ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                                  : 'bg-bg-sidebar border-border-subtle text-text-dim'
+                              )}>
+                                RIDs: {prontuarioAutoFill?.sources.ridCount || 0}
+                              </span>
+                              <span className={cn(
+                                'px-2 py-0.5 rounded-full border',
+                                prontuarioAutoFill?.sources.hasIhs
+                                  ? 'bg-blue-500/15 border-blue-500/35 text-blue-300'
+                                  : 'bg-bg-sidebar border-border-subtle text-text-dim'
+                              )}>
+                                IHS {prontuarioAutoFill?.sources.hasIhs ? `✓ (${prontuarioAutoFill.sources.ihsDate || 'salvo'})` : '—'}
+                              </span>
+                              <span className={cn(
+                                'px-2 py-0.5 rounded-full border',
+                                prontuarioAutoFill?.sources.hasYsq
+                                  ? 'bg-purple-500/15 border-purple-500/35 text-purple-300'
+                                  : 'bg-bg-sidebar border-border-subtle text-text-dim'
+                              )}>
+                                YSQ {prontuarioAutoFill?.sources.hasYsq ? `✓ (${prontuarioAutoFill.sources.ysqDate || 'salvo'})` : '—'}
+                              </span>
+                              <span className={cn(
+                                'px-2 py-0.5 rounded-full border',
+                                prontuarioAutoFill?.sources.hasIhp
+                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                                  : 'bg-bg-sidebar border-border-subtle text-text-dim'
+                              )}>
+                                IHP {prontuarioAutoFill?.sources.hasIhp ? `✓ (${prontuarioAutoFill.sources.ihpDate || 'salvo'})` : '—'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => loadProntuarioAutoFill(selectedPatientId)}
+                              disabled={isLoadingAutoFill}
+                              className="p-2 rounded-xl bg-bg-sidebar hover:bg-bg-sidebar-hover border border-border-subtle text-text-dim hover:text-text-main transition-colors"
+                              title="Reescanear RIDs e escalas do prontuário"
+                            >
+                              <RefreshCw size={13} className={isLoadingAutoFill ? 'animate-spin' : ''} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!prontuarioAutoFill || prontuarioAutoFill.items.length === 0}
+                              onClick={() => setShowAutoFillPreview((v) => !v)}
+                              className="px-3 py-1.5 rounded-xl bg-bg-sidebar hover:bg-bg-sidebar-hover border border-border-subtle text-[10px] font-black uppercase tracking-wider text-text-main transition-colors disabled:opacity-40"
+                            >
+                              {showAutoFillPreview ? 'Ocultar Prévia' : `Revisar (${prontuarioAutoFill?.items.length || 0})`}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!prontuarioAutoFill || prontuarioAutoFill.items.length === 0}
+                              onClick={() => applyProntuarioAutoFill(false, prontuarioAutoFill?.items.map((i) => String(i.key)))}
+                              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider transition-colors disabled:opacity-40 shadow-sm"
+                              title="Preenche automaticamente todos os campos vazios do PCI com os dados reais dos RIDs, IHS, YSQ e IHP"
+                            >
+                              <CheckCircle2 size={13} />
+                              Preencher Automático
+                            </button>
+                          </div>
+                        </div>
+
+                        {showAutoFillPreview && prontuarioAutoFill && prontuarioAutoFill.items.length > 0 && (
+                          <div className="pt-3 border-t border-emerald-500/20 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <label className="flex items-center gap-2 cursor-pointer text-text-main font-semibold">
+                                <input
+                                  type="checkbox"
+                                  checked={autoFillOverwrite}
+                                  onChange={(e) => setAutoFillOverwrite(e.target.checked)}
+                                  className="rounded accent-emerald-500"
+                                />
+                                Substituir campos que já possuem texto digitado
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => applyProntuarioAutoFill(autoFillOverwrite)}
+                                className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[10px] uppercase tracking-wider"
+                              >
+                                Aplicar {selectedAutoFillKeys.length} Selecionado(s)
+                              </button>
+                            </div>
+
+                            <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                              {prontuarioAutoFill.items.map((item) => {
+                                const keyStr = String(item.key);
+                                const checked = selectedAutoFillKeys.includes(keyStr);
+                                return (
+                                  <label
+                                    key={keyStr}
+                                    className={cn(
+                                      'flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors',
+                                      checked
+                                        ? 'bg-emerald-500/10 border-emerald-500/35'
+                                        : 'bg-bg-sidebar/60 border-border-subtle opacity-60'
+                                    )}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() =>
+                                        setSelectedAutoFillKeys((prev) =>
+                                          prev.includes(keyStr)
+                                            ? prev.filter((k) => k !== keyStr)
+                                            : [...prev, keyStr]
+                                        )
+                                      }
+                                      className="mt-0.5 rounded accent-emerald-500"
+                                    />
+                                    <div className="flex-1 min-w-0 space-y-1">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-xs font-bold text-text-main">{item.label}</span>
+                                        {item.sourceTags.map((tag) => (
+                                          <span
+                                            key={tag}
+                                            className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-bg-card border border-border-subtle text-emerald-300"
+                                          >
+                                            {tag}
+                                          </span>
+                                        ))}
+                                      </div>
+                                      <p className="text-[11px] text-text-dim whitespace-pre-line line-clamp-3">
+                                        {String(item.value)}
+                                      </p>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {/* SELETOR DE REGISTRO DE ATENDIMENTO (DROP-DOWN COM CONTROLE DE ATIVAÇÃO) */}
                       <div className="p-4 bg-bg-card/90 border border-primary/25 rounded-[2rem] space-y-3 shadow-lg">
                         <div className="flex items-center justify-between">
