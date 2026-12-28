@@ -39,6 +39,8 @@ interface RidFormProps {
   patientName?: string;
   patientAge?: string;
   isSaving?: boolean;
+  existingRids?: RidEntry[];
+  onOpenBatchModal?: () => void;
 }
 
 export function splitAndCleanClinicalTags(input: any): string[] {
@@ -159,7 +161,7 @@ function parseClinicalTag(rawTag: string): { title: string; desc?: string } {
   return { title: cleanTitle };
 }
 
-export function RidForm({ onSave, onCancel, initialData, settings, patientId, patientName, patientAge, isSaving = false }: RidFormProps) {
+export function RidForm({ onSave, onCancel, initialData, settings, patientId, patientName, patientAge, isSaving = false, existingRids = [], onOpenBatchModal }: RidFormProps) {
   const [formData, setFormData] = useState<Omit<RidEntry, 'id' | 'date' | 'analysis'>>(() => {
     if (initialData) {
       const initialEmotions = Array.isArray(initialData.emocoes) && initialData.emocoes.length > 0
@@ -511,7 +513,10 @@ Planejamento: ${cleanHtml(f.planejamento)}
           intensity: data.emocao.intensity !== undefined ? data.emocao.intensity : prev.emocao.intensity
         } : prev.emocao,
         necessidade: data.necessidade && data.necessidade.length > 0 ? splitAndCleanClinicalTags(data.necessidade) : prev.necessidade,
-        esquema: data.esquema && data.esquema.length > 0 ? splitAndCleanClinicalTags(data.esquema) : prev.esquema
+        esquema: data.esquema && data.esquema.length > 0 ? splitAndCleanClinicalTags(data.esquema) : prev.esquema,
+        sourceSessionId: String(session.id),
+        sourceSessionCode: f.codigoRegistro || undefined,
+        sourceSessionLabel: `Sessão ${f.numeroSessao ? `#${f.numeroSessao}` : ''} • ${f.dataAtendimento || ''}`.trim()
       }));
 
       toast.success("Campos do RID preenchidos com IA a partir da sessão!");
@@ -926,9 +931,20 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   Preenchimento Automático via Sessão de Atendimento
                 </span>
               </label>
-              <span className="text-[9px] font-bold text-text-dim">
-                {sessionRecords.length} {sessionRecords.length === 1 ? 'sessão gravada' : 'sessões gravadas'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[9px] font-bold text-text-dim">
+                  {sessionRecords.length} {sessionRecords.length === 1 ? 'sessão gravada' : 'sessões gravadas'}
+                </span>
+                {onOpenBatchModal && sessionRecords.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onOpenBatchModal}
+                    className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/30 text-[9px] font-black uppercase tracking-wider text-primary transition-colors cursor-pointer"
+                  >
+                    Gerar em Lote
+                  </button>
+                )}
+              </div>
             </div>
 
             {isAutoFillEnabled ? (
@@ -944,7 +960,12 @@ Planejamento: ${cleanHtml(f.planejamento)}
                   ) : (
                     sessionRecords.map((s) => {
                       const f = s.fields || {};
-                      const label = `Sessão ${f.numeroSessao ? `#${f.numeroSessao}` : ''} • ${f.dataAtendimento || 'Sem data'} • Cód: ${f.codigoRegistro || s.id}`;
+                      const alreadyConverted = existingRids.some(
+                        (r) =>
+                          (r.sourceSessionId && String(r.sourceSessionId) === String(s.id)) ||
+                          (r.sourceSessionCode && f.codigoRegistro && String(r.sourceSessionCode) === String(f.codigoRegistro))
+                      );
+                      const label = `${alreadyConverted ? '✓ [Já convertido] ' : ''}Sessão ${f.numeroSessao ? `#${f.numeroSessao}` : ''} • ${f.dataAtendimento || 'Sem data'} • Cód: ${f.codigoRegistro || s.id}`;
                       return (
                         <option key={s.id} value={s.id} className="bg-bg-card text-text-main">
                           {label}

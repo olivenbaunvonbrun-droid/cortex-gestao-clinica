@@ -1,5 +1,5 @@
 import React from 'react';
-import { Settings, History, ClipboardPen, Users } from 'lucide-react';
+import { Settings, History, ClipboardPen, Users, Layers } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 
 interface HeaderProps {
@@ -9,6 +9,7 @@ interface HeaderProps {
   selectedPatientId: string;
   onPatientChange: (id: string) => void;
   lockPatient?: boolean;
+  onOpenBatchModal?: () => void;
 }
 
 export function Header({ 
@@ -17,7 +18,8 @@ export function Header({
   patients = [], 
   selectedPatientId, 
   onPatientChange,
-  lockPatient = false
+  lockPatient = false,
+  onOpenBatchModal
 }: HeaderProps) {
   const tabs = [
     { id: 'new', label: 'Novo Registro', icon: ClipboardPen },
@@ -55,22 +57,35 @@ export function Header({
         </select>
       </div>
 
-      {/* SUB-TABS */}
-      <div className="flex gap-1 bg-bg-sidebar p-1 rounded-xl border border-border-subtle/50">
-        {tabs.map((tab) => (
+      {/* SUB-TABS & BATCH ACTION */}
+      <div className="flex items-center gap-2">
+        {selectedPatientId && onOpenBatchModal && (
           <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              "px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all duration-200 cursor-pointer",
-              activeTab === tab.id 
-                ? "bg-bg-card text-primary border border-border-subtle shadow-sm" 
-                : "text-text-dim hover:text-text-main"
-            )}
+            type="button"
+            onClick={onOpenBatchModal}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/35 text-primary text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+            title="Gerar RIDs em lote a partir dos Registros de Atendimento do paciente (com proteção contra duplicidade)"
           >
-            {tab.label}
+            <Layers size={13} />
+            <span className="hidden sm:inline">RIDs em Lote</span>
           </button>
-        ))}
+        )}
+        <div className="flex gap-1 bg-bg-sidebar p-1 rounded-xl border border-border-subtle/50">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all duration-200 cursor-pointer",
+                activeTab === tab.id 
+                  ? "bg-bg-card text-primary border border-border-subtle shadow-sm" 
+                  : "text-text-dim hover:text-text-main"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
     </header>
   );

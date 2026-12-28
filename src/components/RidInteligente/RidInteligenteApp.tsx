@@ -4,6 +4,7 @@ import { RidForm } from './components/RidForm';
 import { HistoryList } from './components/HistoryList';
 import { ComparisonView } from './components/ComparisonView';
 import { ConfirmationModal } from './components/ConfirmationModal';
+import { BatchRidGeneratorModal } from './components/BatchRidGeneratorModal';
 import { RidEntry, AppSettings } from './types';
 import { storage } from './lib/storage';
 import { db } from '../../lib/db';
@@ -29,6 +30,7 @@ export default function RidInteligenteApp({ activePatientId, lockPatient = false
   const [comparisonMinimized, setComparisonMinimized] = useState(false);
   const [comparisonMaximized, setComparisonMaximized] = useState(false);
   const [comparisonSnapState, setComparisonSnapState] = useState<any>(null);
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>({
     theme: 'dark',
     fontSize: '14px',
@@ -174,6 +176,7 @@ export default function RidInteligenteApp({ activePatientId, lockPatient = false
         selectedPatientId={selectedPatientId}
         onPatientChange={setSelectedPatientId}
         lockPatient={!!activePatientId}
+        onOpenBatchModal={() => setIsBatchModalOpen(true)}
       />
       
       <main className="flex-1 flex overflow-auto relative">
@@ -204,6 +207,8 @@ export default function RidInteligenteApp({ activePatientId, lockPatient = false
                     patientName={pName}
                     patientAge={pAge}
                     isSaving={isSaving}
+                    existingRids={history}
+                    onOpenBatchModal={() => setIsBatchModalOpen(true)}
                   />
                 );
               })()}
@@ -249,6 +254,26 @@ export default function RidInteligenteApp({ activePatientId, lockPatient = false
           </div>
         )}
       </main>
+
+      {/* BATCH RID GENERATOR MODAL */}
+      {selectedPatientId && (
+        <BatchRidGeneratorModal
+          isOpen={isBatchModalOpen}
+          onClose={() => setIsBatchModalOpen(false)}
+          patientId={selectedPatientId}
+          patientName={patients.find(p => String(p.id) === String(selectedPatientId))?.nome || ''}
+          patientAge={(() => {
+            const p = patients.find(pt => String(pt.id) === String(selectedPatientId));
+            return p?.nascimento ? String(new Date().getFullYear() - new Date(p.nascimento).getFullYear()) : '';
+          })()}
+          userId={userId}
+          existingRids={history}
+          onBatchComplete={(updatedHistory) => {
+            setHistory(updatedHistory);
+            setActiveTab('history');
+          }}
+        />
+      )}
 
       {/* CONFIRMATION MODAL */}
       <ConfirmationModal 

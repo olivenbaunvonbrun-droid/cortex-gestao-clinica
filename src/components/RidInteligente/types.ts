@@ -24,6 +24,9 @@ export interface RidEntry {
   consequenciasCurtoPrazo: string;
   consequenciasLongoPrazo: string;
   analysis?: string;
+  sourceSessionId?: string;
+  sourceSessionCode?: string;
+  sourceSessionLabel?: string;
 }
 
 export type Theme = 'light' | 'dark';
