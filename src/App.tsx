@@ -35,6 +35,7 @@ const TeleconsultationApp = React.lazy(() => import('./components/Teleconsultati
 const HpIndividualTool = React.lazy(() => import('./components/HpTrainingTools/HpIndividualTool'));
 const TdahEcosystemApp = React.lazy(() => import('./components/TdahEcosystem/TdahEcosystemApp'));
 const TdmEcosystemApp = React.lazy(() => import('./components/TdmEcosystem/TdmEcosystemApp'));
+const ThpEcosystemApp = React.lazy(() => import('./components/ThpEcosystem/ThpEcosystemApp'));
 const ContextualAtlasApp = React.lazy(() => import('./components/ContextualAtlas/ContextualAtlasApp'));
 const ArsenalThpApp = React.lazy(() => import('./components/ArsenalThp/ArsenalThpApp'));
 const ClinicalLibraryReaderApp = React.lazy(() => import('./components/ClinicalLibraryReader/ClinicalLibraryReaderApp'));
@@ -182,6 +183,7 @@ export default function App() {
     'psidiagnostic-pro': { title: 'Psidiagnostic Pro', shortTitle: 'Psi', icon: FileSpreadsheet },
     'dfc-assistido': { title: 'DFC Assistido', shortTitle: 'DFC', icon: Layers },
     'thp-training': { title: 'Treinamento THP', shortTitle: 'THP', icon: Activity },
+    'thp-ecosystem': { title: 'Ecossistema THP', shortTitle: 'Trilha THP', icon: Compass },
     'tdah-asrs18': { title: 'TDAH ASRS-18', shortTitle: 'TDAH', icon: Zap },
     'biblioteca-avaliacao': { title: 'Biblioteca de Avaliação', shortTitle: 'Testes', icon: BookOpen },
     'atlas-contextual': { title: 'Atlas Contextual-Funcional', shortTitle: 'Atlas', icon: GitBranch },
@@ -225,6 +227,7 @@ export default function App() {
       'tdah-asrs18': 'TDAH ASRS-18',
       'tdah-ecosystem': 'Ecossistema TDAH Adulto',
       'tdm-ecosystem': 'Ecossistema Depressão Maior (TDM)',
+      'thp-ecosystem': 'Ecossistema THP — Trilha Terapêutica',
       'etdah-ad': 'ETDAH-AD (Benczik)',
       'epf-tdah': 'EPF-TDAH (Prejuízos)',
       'bdefs-barkley': 'BDEFS (Barkley)',
@@ -733,6 +736,15 @@ export default function App() {
                       lockPatient={false} 
                       userId={currentUser?.id}
                       initialStage="overview"
+                      onClose={() => handleCloseTool(win.id)}
+                    />
+                  )}
+                  {win.id === 'thp-ecosystem' && (
+                    <ThpEcosystemApp 
+                      activePatientId={win.patientId || selectedPatientId || undefined} 
+                      lockPatient={false} 
+                      userId={currentUser?.id}
+                      openTool={handleOpenTool}
                       onClose={() => handleCloseTool(win.id)}
                     />
                   )}

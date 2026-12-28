@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { tdahEcosystemDbWrapper } from '../TdahEcosystem/lib/ecosystemDbWrapper';
 import { tdmEcosystemDbWrapper } from '../TdmEcosystem/lib/tdmDbWrapper';
+import { thpEcosystemDbWrapper } from '../ThpEcosystem/lib/thpEcosystemDbWrapper';
+import { computeThpProgress } from '../ThpEcosystem/types';
 import { HP_TOOLS_CONFIG } from '../HpTrainingTools/hpToolsConfig';
 import { cn } from '../../lib/utils';
 
@@ -83,6 +85,7 @@ function mapEventTypeToToolId(type: string): string | undefined {
     case 'tdah': return 'tdah-asrs18';
     case 'tdah-ecosystem': return 'tdah-ecosystem';
     case 'tdm-ecosystem': return 'tdm-ecosystem';
+    case 'thp-ecosystem': return 'thp-ecosystem';
     case 'pci': return 'plano-clinico-integrado';
     case 'dfc': return 'dfc-assistido';
     case 'rid': return 'rid-inteligente';
@@ -204,6 +207,34 @@ export const LastTaskIndicator: React.FC<LastTaskIndicatorProps> = ({
             progressText: `${completed.length}/${TDM_STAGE_LABELS.length} módulos (${pct}%)`,
             missingDetails: pending.map((p) => p.label),
             toolId: 'tdm-ecosystem',
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3b. Ecossistema THP — Trilha Terapêutica
+    try {
+      const thpEco = await thpEcosystemDbWrapper.getAssessment(patientId);
+      if (thpEco) {
+        const prog = computeThpProgress(thpEco);
+        const pendingLabels = prog.activeStepIds
+          .filter((id) => thpEco.steps[id]?.status !== 'completed')
+          .map((id) => thpEco.steps[id]?.label || id);
+        if (prog.completedCount > 0 || prog.inProgressCount > 0 || thpEco.updatedAt) {
+          const ts = thpEco.updatedAt ? new Date(thpEco.updatedAt).getTime() : 0;
+          found.push({
+            id: 'eco-thp',
+            label: 'Ecossistema THP (Trilha Terapêutica)',
+            category: 'Ecossistema',
+            status: pendingLabels.length === 0 ? 'completed' : 'in_progress',
+            updatedAt: ts,
+            dateLabel: formatRelativeTime(ts),
+            progressPct: prog.percentage,
+            progressText: `${prog.completedCount}/${prog.totalCount} etapas (${prog.percentage}%)`,
+            missingDetails: pendingLabels,
+            toolId: 'thp-ecosystem',
           });
         }
       }

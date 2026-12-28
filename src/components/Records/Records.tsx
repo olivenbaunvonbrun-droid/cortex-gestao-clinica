@@ -135,6 +135,10 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
             type = 'tdm-ecosystem';
             title = 'Ecossistema de Avaliação: Depressão Maior (TDM)';
             break;
+          case 'thp-ecosystem':
+            type = 'thp-ecosystem';
+            title = 'Ecossistema THP — Trilha Terapêutica Integrada';
+            break;
           case 'psicometrik': {
             type = 'psicometrik';
             const toolTitle = e.metadata?.psicometrikData?.toolTitle || 'Avaliação Psicometrik';
@@ -262,6 +266,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                   event.type === 'thp' ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" :
                   event.type === 'tdah' ? "bg-amber-500/20 text-amber-400 border-amber-500/30" :
                   event.type === 'tdah-ecosystem' ? "bg-gradient-to-br from-amber-500/30 to-amber-600/20 text-amber-300 border-amber-400/40 shadow-amber-500/10" :
+                  event.type === 'thp-ecosystem' ? "bg-gradient-to-br from-emerald-500/30 to-cyan-600/20 text-emerald-300 border-emerald-400/40 shadow-emerald-500/10" :
                   event.type === 'psicometrik' ? "bg-[#00A3FF]/20 text-[#00A3FF] border-[#00A3FF]/30" :
                   event.type === 'incompativel' ? "bg-rose-500/20 text-rose-400 border-rose-500/30" :
                   "bg-blue-500/20 text-blue-500 border-blue-500/30"
@@ -271,13 +276,14 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                    event.type === 'tdah' ? <Zap size={12} className="text-amber-400" /> :
                    event.type === 'tdah-ecosystem' ? <Brain size={12} className="text-amber-300 animate-pulse" /> :
                    event.type === 'tdm-ecosystem' ? <Activity size={12} className="text-indigo-400" /> :
+                   event.type === 'thp-ecosystem' ? <Compass size={12} className="text-emerald-400" /> :
                    event.type === 'incompativel' ? <AlertTriangle size={12} className="text-rose-400" /> :
                    <File size={12} />}
                 </div>
 
                 <div 
                   onClick={() => {
-                    if (['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type)) {
+                    if (['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'thp-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type)) {
                       setSelectedEvent(event);
                       setEditEventContent(event.content || '');
                       setIsEditingEvent(false);
@@ -303,6 +309,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                           event.type === 'tdah' ? "bg-amber-500/10 text-amber-400 border-amber-500/20" :
                           event.type === 'tdah-ecosystem' ? "bg-amber-500/20 text-amber-300 border-amber-500/40 font-black" :
                           event.type === 'tdm-ecosystem' ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-black" :
+                          event.type === 'thp-ecosystem' ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-black" :
                           event.type === 'psicometrik' ? "bg-[#00A3FF]/10 text-[#00A3FF] border-[#00A3FF]/20" :
                           event.type === 'incompativel' ? "bg-rose-500/10 text-rose-400 border-rose-500/20" :
                           "bg-blue-500/10 text-blue-500 border-blue-500/30",
@@ -317,6 +324,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                            event.type === 'tdah' ? 'TDAH ASRS' :
                            event.type === 'tdah-ecosystem' ? 'Ecossistema TDAH' :
                            event.type === 'tdm-ecosystem' ? 'Ecossistema TDM' :
+                           event.type === 'thp-ecosystem' ? 'Ecossistema THP' :
                            event.type === 'psicometrik' ? 'PsicoMetrik' :
                            event.type === 'dfc' ? 'DFC' :
                            event.type === 'pci' ? 'PCI' :
@@ -344,7 +352,7 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type) && (
+                      {['evolution', 'attachment', 'rid', 'ihs', 'ysq', 'thp', 'psicometrik', 'tdah', 'tdah-ecosystem', 'tdm-ecosystem', 'thp-ecosystem', 'dfc', 'pci', 'registro_atendimento', 'linha_vida', 'ihp_pr', 'psidiagnostic', 'incompativel'].includes(event.type) && (
                         <div className="flex items-center gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity">
                           <button 
                             onClick={(e) => {
@@ -1663,6 +1671,14 @@ export default function Records({ preSelectedPatientId, onClearPreSelection, onP
                               >
                                 <Activity size={11} />
                                 Usar THP
+                              </button>
+                              <button
+                                onClick={() => openTool('thp-ecosystem', selectedPatient?.id)}
+                                className="flex items-center gap-2 py-1.5 px-3.5 bg-gradient-to-r from-emerald-500/20 to-cyan-500/10 border border-emerald-500/35 hover:bg-emerald-500 hover:text-slate-950 text-[9px] font-black uppercase tracking-widest text-emerald-300 rounded-xl transition-all cursor-pointer shadow-sm shrink-0"
+                                title="Abrir Ecossistema THP — Trilha Terapêutica Integrada (RID 1–4+, IHS, YSQ, IHP, Linha da Vida, PCI, Diagnóstico, PDP/PME)"
+                              >
+                                <Compass size={11} className="text-emerald-400" />
+                                Ecossistema THP
                               </button>
                               <button
                                 onClick={() => openTool('tdah-ecosystem', selectedPatient?.id)}

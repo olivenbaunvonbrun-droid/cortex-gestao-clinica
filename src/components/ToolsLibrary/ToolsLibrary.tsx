@@ -109,6 +109,17 @@ const TRACK_META: Record<
 const DEFAULT_TOOLS: ToolItem[] = [
   // 1. Ecossistemas
   {
+    id: 'thp-ecosystem',
+    title: 'Ecossistema THP (Trilha Terapêutica)',
+    shortTag: 'RID 1–4+ • PDP/PME',
+    description: 'Trilha terapêutica sequencial sincronizada com o prontuário: RID 1–4 (+ extras), IHS, YSQ, IHP, Linha da Vida, PCI, Diagnóstico (via PDP ou PME+PDP), PDP e PME.',
+    icon: Compass,
+    status: 'active',
+    track: 'ecossistemas',
+    accent: 'from-emerald-500/20 to-cyan-500/10 border-emerald-500/40 text-emerald-300',
+    isNew: true,
+  },
+  {
     id: 'tdm-ecosystem',
     title: 'Ecossistema Depressão Maior (TDM)',
     shortTag: '9 Módulos • C-SSRS',
