@@ -14,7 +14,8 @@ import {
   Download,
   ClipboardCheck,
   CheckCircle2,
-  File
+  File,
+  RefreshCw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DiagnosticRecord, PatientData } from './types';
@@ -23,6 +24,11 @@ import { exportToHtml } from './utils/export';
 import { cn } from '../../lib/utils';
 import { db } from '../../lib/db';
 import { dbWrapper } from './lib/psidiagnosticDbWrapper';
+import {
+  collectPatientDiagnosticSources,
+  DiagnosticSourceCategory,
+  DiagnosticSourceItem,
+} from './lib/prontuarioSourceCollector';
 import { Toaster, toast } from 'react-hot-toast';
 
 // Helper components
@@ -61,7 +67,10 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
   const [activeTab, setActiveTab] = useState<'test' | 'history'>('test');
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
-  const [includeProntuario, setIncludeProntuario] = useState<boolean>(true);
+  const [prontuarioSources, setProntuarioSources] = useState<DiagnosticSourceItem[]>([]);
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
+  const [sourceCategoryFilter, setSourceCategoryFilter] = useState<'all' | DiagnosticSourceCategory>('all');
+  const [isLoadingSources, setIsLoadingSources] = useState<boolean>(false);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   const [assessments, setAssessments] = useState<DiagnosticRecord[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -108,18 +117,54 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
     loadPatients();
   }, [activePatientId]);
 
-  // Load history when selectedPatientId changes
+  const loadProntuarioSources = async (pid: string, showToast = false) => {
+    if (!pid) {
+      setProntuarioSources([]);
+      setSelectedSourceIds([]);
+      return;
+    }
+    setIsLoadingSources(true);
+    try {
+      const items = await collectPatientDiagnosticSources(pid);
+      setProntuarioSources(items);
+      // Pre-select all discovered clinical sources by default
+      setSelectedSourceIds(items.map((it) => it.id));
+      if (showToast) {
+        toast.success(`${items.length} registro(s) carregado(s) do prontuário!`);
+      }
+    } catch (err) {
+      console.error('Erro ao coletar fontes do prontuário:', err);
+    } finally {
+      setIsLoadingSources(false);
+    }
+  };
+
+  // Load history & prontuario sources when selectedPatientId changes
   useEffect(() => {
     const loadHistory = async () => {
       if (selectedPatientId) {
         const loadedHistory = await dbWrapper.getHistory(selectedPatientId);
         setAssessments(loadedHistory);
+        await loadProntuarioSources(selectedPatientId, false);
       } else {
         setAssessments([]);
+        setProntuarioSources([]);
+        setSelectedSourceIds([]);
       }
     };
     loadHistory();
   }, [selectedPatientId]);
+
+  const toggleSourceSelection = (id: string) => {
+    setSelectedSourceIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const filteredProntuarioSources =
+    sourceCategoryFilter === 'all'
+      ? prontuarioSources
+      : prontuarioSources.filter((s) => s.category === sourceCategoryFilter);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -165,7 +210,7 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
       toast.error('Por favor, selecione um paciente para simular!');
       return;
     }
-    setIncludeProntuario(true);
+    setSelectedSourceIds(prontuarioSources.map((s) => s.id));
     setUploadedFiles([
       {
         id: 'mock-f1',
@@ -185,42 +230,16 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
     toast.success('Simulação de documentos carregada com sucesso!');
   };
 
-  const fetchProntuarioText = async (patientId: string): Promise<string> => {
-    const patientRecord = await db.prontuarios.get(patientId);
-    if (!patientRecord) return '';
-    
-    let text = '';
-    
-    if (patientRecord.anamneseData && Object.keys(patientRecord.anamneseData).length > 0) {
-      text += `--- ANAMNESE E DADOS INICIAIS ---\n`;
-      text += `${JSON.stringify(patientRecord.anamneseData, null, 2)}\n\n`;
-    }
-    
-    if (patientRecord.entradas && patientRecord.entradas.length > 0) {
-      text += `--- HISTÓRICO DE EVOLUÇÕES CLÍNICAS (SESSÕES) ---\n`;
-      patientRecord.entradas.forEach((entry, idx) => {
-        // Clear HTML tags
-        const cleanText = entry.textoHtml.replace(/<[^>]*>/g, '').trim();
-        text += `Sessão ${idx + 1} (${entry.data}): ${cleanText}\n\n`;
-      });
-    }
-
-    if (patientRecord.longitudinalProfile) {
-      text += `--- PANORAMA LONGITUDINAL ANTERIOR ---\n`;
-      text += `${patientRecord.longitudinalProfile}\n\n`;
-    }
-    
-    return text.trim();
-  };
-
   const handleSubmit = async () => {
     if (!selectedPatientId) {
       toast.error('Por favor, selecione um paciente antes de analisar!');
       return;
     }
+
+    const selectedSources = prontuarioSources.filter((s) => selectedSourceIds.includes(s.id));
     
-    if (!includeProntuario && uploadedFiles.length === 0) {
-      toast.error('Selecione pelo menos uma fonte de dados (histórico do prontuário ou arquivos anexos).');
+    if (selectedSources.length === 0 && uploadedFiles.length === 0) {
+      toast.error('Selecione pelo menos um documento do prontuário ou anexe um arquivo externo para processar.');
       return;
     }
 
@@ -236,10 +255,10 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
         crp: settings.professionalCRP
       };
 
-      // 1. Fetch prontuario if checked
-      const prontuarioText = includeProntuario ? await fetchProntuarioText(selectedPatientId) : '';
+      // 1. Build structured prontuario package strictly from user-selected documents
+      const prontuarioText = selectedSources.map((s) => s.fullText).join('\n\n');
 
-      // 2. Parse files
+      // 2. Parse external files
       let filesText = '';
       uploadedFiles.forEach(f => {
         filesText += `Arquivo: ${f.name} (Tipo: ${f.type})\n`;
@@ -280,8 +299,8 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
       const newRecord: DiagnosticRecord = {
         id: Date.now().toString(),
         patient: pData,
-        hasProntuarioData: includeProntuario && prontuarioText.length > 0,
-        uploadedFilesCount: uploadedFiles.length,
+        hasProntuarioData: selectedSources.length > 0 && prontuarioText.length > 0,
+        uploadedFilesCount: uploadedFiles.length + selectedSources.length,
         aiAnalysis: analysis,
         createdAt: new Date().toISOString(),
         savedProntuarioText: prontuarioText || undefined,
@@ -447,59 +466,57 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
                       <h3 className="text-[9px] font-black text-text-dim uppercase tracking-[0.2em] mb-4">Fontes de Entrada</h3>
                       <div className="space-y-3 text-[10px] text-text-dim font-bold uppercase tracking-wider">
                         <div className="flex justify-between items-center">
-                          <span>Prontuário Ativo:</span>
-                          <span className={cn("px-2 py-0.5 rounded text-[8px] font-black", includeProntuario ? "text-purple-400 bg-purple-500/10" : "text-text-dim/40 bg-bg-sidebar")}>
-                            {includeProntuario ? 'SIM' : 'NÃO'}
+                          <span>Do Prontuário:</span>
+                          <span className="px-2 py-0.5 rounded text-[9px] font-black text-purple-300 bg-purple-500/15">
+                            {selectedSourceIds.length} / {prontuarioSources.length}
                           </span>
                         </div>
                         <div className="flex justify-between items-center">
-                          <span>Arquivos Anexos:</span>
+                          <span>Arquivos Externos:</span>
                           <span className="text-[#8b5cf6] font-black">{uploadedFiles.length}</span>
                         </div>
                       </div>
                     </div>
                   </aside>
 
-                  {/* Right main workspace split into Form + Interactive List */}
+                  {/* Right main workspace split into Upload Column + Selectable Sources Workspace */}
                   <div className="flex-1 flex flex-col lg:flex-row overflow-auto bg-bg-deep">
-                    {/* Diagnostic configuration container */}
-                    <div className="w-full lg:w-[380px] lg:border-r border-border-subtle p-6 overflow-y-auto scroller-hide shrink-0 bg-bg-sidebar/10">
-                      <h2 className="text-sm font-bold tracking-tight text-text-main mb-6 flex items-center gap-2">
+                    {/* Left Config Column: Summary + External Upload */}
+                    <div className="w-full lg:w-[320px] lg:border-r border-border-subtle p-6 overflow-y-auto scroller-hide shrink-0 bg-bg-sidebar/10">
+                      <h2 className="text-sm font-bold tracking-tight text-text-main mb-5 flex items-center gap-2">
                         <FileSpreadsheet size={16} className="text-[#8b5cf6]" /> Fontes Psicodiagnósticas
                       </h2>
                       
-                      <div className="space-y-6">
-                        {/* Include Prontuario Checkbox */}
-                        <div 
-                          onClick={() => setIncludeProntuario(!includeProntuario)}
-                          className={cn(
-                            "p-5 rounded-[2rem] border transition-all cursor-pointer flex items-start gap-4",
-                            includeProntuario 
-                              ? "bg-purple-500/5 border-purple-500/30 shadow-md"
-                              : "bg-bg-sidebar/30 border-border-subtle hover:border-[#8b5cf6]/25"
-                          )}
-                        >
-                          <div className={cn(
-                            "w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 transition-all",
-                            includeProntuario ? "bg-[#8b5cf6] border-[#8b5cf6] text-white" : "border-border-subtle"
-                          )}>
-                            {includeProntuario && <CheckCircle2 size={12} />}
+                      <div className="space-y-5">
+                        {/* Prontuário Sync Card */}
+                        <div className="p-4 rounded-2xl border border-purple-500/30 bg-purple-500/5 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-bold text-xs text-text-main">Acesso Direto ao Prontuário</h4>
+                            <button
+                              type="button"
+                              onClick={() => loadProntuarioSources(selectedPatientId, true)}
+                              disabled={isLoadingSources}
+                              className="p-1.5 rounded-lg bg-bg-card border border-border-subtle text-purple-300 hover:bg-purple-500/15 transition-colors cursor-pointer"
+                              title="Atualizar lista de registros do prontuário"
+                            >
+                              <RefreshCw size={12} className={isLoadingSources ? 'animate-spin' : ''} />
+                            </button>
                           </div>
-                          <div>
-                            <h4 className="font-bold text-xs text-text-main">Histórico do Prontuário</h4>
-                            <p className="text-[10px] text-text-dim leading-relaxed font-medium mt-1">
-                              Importa e cruza dados das evoluções, anamnese estruturada e resumos longitudinal do paciente selecionado.
-                            </p>
+                          <p className="text-[10px] text-text-dim leading-relaxed font-medium">
+                            Selecione ao lado exatamente quais relatórios de <strong>RIDs, IHS, YSQ, IHP, Linha da Vida, PCI, DFC, PsicoMetrik e Evoluções</strong> devem ser processados neste diagnóstico.
+                          </p>
+                          <div className="text-[10px] font-bold text-purple-300">
+                            {selectedSourceIds.length} de {prontuarioSources.length} documento(s) marcado(s)
                           </div>
                         </div>
 
                         {/* File Upload Box */}
-                        <div className="space-y-3">
-                          <label className="text-[9px] font-bold text-text-dim uppercase tracking-wider">Anexar Documentos Médicos / Clínicos</label>
-                          <label className="flex flex-col items-center justify-center p-6 border border-border-subtle border-dashed rounded-[2rem] bg-bg-card hover:bg-bg-sidebar/45 hover:border-[#8b5cf6]/30 cursor-pointer transition-all group text-center">
-                            <Upload className="text-text-dim/40 group-hover:text-[#8b5cf6] mb-3 transition-colors" size={24} />
+                        <div className="space-y-2.5">
+                          <label className="text-[9px] font-bold text-text-dim uppercase tracking-wider">Anexar Documentos Externos (Opcional)</label>
+                          <label className="flex flex-col items-center justify-center p-5 border border-border-subtle border-dashed rounded-[1.5rem] bg-bg-card hover:bg-bg-sidebar/45 hover:border-[#8b5cf6]/30 cursor-pointer transition-all group text-center">
+                            <Upload className="text-text-dim/40 group-hover:text-[#8b5cf6] mb-2 transition-colors" size={22} />
                             <span className="text-[9px] font-black text-text-dim uppercase tracking-widest">Selecionar arquivos</span>
-                            <span className="text-[8px] font-bold text-text-dim/30 uppercase tracking-tighter mt-1">HTML, PDF, TXT, PNG, JPG (MÁX 5MB)</span>
+                            <span className="text-[8px] font-bold text-text-dim/40 uppercase tracking-tighter mt-1">HTML, PDF, TXT, PNG, JPG (MÁX 5MB)</span>
                             <input 
                               type="file" 
                               multiple 
@@ -509,50 +526,152 @@ export default function PsidiagnosticProApp({ activePatientId, lockPatient = fal
                             />
                           </label>
                         </div>
+
+                        {/* Uploaded external files compact list */}
+                        {uploadedFiles.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="text-[9px] font-black text-text-dim uppercase tracking-widest">
+                              Anexos Externos ({uploadedFiles.length})
+                            </div>
+                            {uploadedFiles.map((file) => (
+                              <div 
+                                key={file.id}
+                                className="p-2.5 bg-bg-card border border-border-subtle rounded-xl flex items-center justify-between gap-2"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <File size={13} className="text-[#8b5cf6] shrink-0" />
+                                  <span className="text-[11px] font-semibold text-text-main truncate">{file.name}</span>
+                                </div>
+                                <button
+                                  onClick={() => handleRemoveFile(file.id)}
+                                  className="p-1 text-text-dim/60 hover:text-rose-400 rounded cursor-pointer shrink-0"
+                                  title="Remover"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Files list workspace */}
-                    <div className="flex-1 p-6 overflow-y-auto scroller-hide select-text">
-                      <h2 className="text-xs font-black text-text-dim uppercase tracking-widest mb-4">
-                        Documentos Anexos ({uploadedFiles.length})
-                      </h2>
-                      
-                      {uploadedFiles.length === 0 ? (
-                        <div className="text-center py-16 bg-bg-card/40 rounded-[2rem] border border-border-subtle border-dashed">
+                    {/* Right Main Column: Selectable Checkboxes of Patient's Prontuário Documents */}
+                    <div className="flex-1 p-6 overflow-y-auto scroller-hide select-text space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-xs font-black text-text-main uppercase tracking-widest flex items-center gap-2">
+                            Documentos &amp; Relatórios do Paciente ({selectedSourceIds.length}/{prontuarioSources.length})
+                          </h2>
+                          <p className="text-[10px] text-text-dim mt-0.5">
+                            Marque os relatórios que deseja cruzar na inteligência psicodiagnóstica.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSourceIds(filteredProntuarioSources.map((s) => s.id))}
+                            disabled={filteredProntuarioSources.length === 0}
+                            className="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-[10px] font-bold text-purple-300 transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            Selecionar Todos
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSourceIds([])}
+                            disabled={selectedSourceIds.length === 0}
+                            className="px-2.5 py-1 rounded-lg bg-bg-card hover:bg-bg-sidebar border border-border-subtle text-[10px] font-bold text-text-dim transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            Limpar
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Category Filter Pills */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { id: 'all', label: `Todos (${prontuarioSources.length})` },
+                          { id: 'rid', label: `RIDs (${prontuarioSources.filter((s) => s.category === 'rid').length})` },
+                          { id: 'escalas', label: `Escalas IHS/YSQ/IHP (${prontuarioSources.filter((s) => s.category === 'escalas').length})` },
+                          { id: 'linha_vida', label: `Linha da Vida (${prontuarioSources.filter((s) => s.category === 'linha_vida').length})` },
+                          { id: 'formulacao', label: `PCI / DFC (${prontuarioSources.filter((s) => s.category === 'formulacao').length})` },
+                          { id: 'ecossistemas', label: `PsicoMetrik / Ecossistemas (${prontuarioSources.filter((s) => s.category === 'ecossistemas').length})` },
+                          { id: 'prontuario', label: `Evoluções / Anamnese (${prontuarioSources.filter((s) => s.category === 'prontuario').length})` },
+                        ].map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setSourceCategoryFilter(cat.id as any)}
+                            className={cn(
+                              'px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer',
+                              sourceCategoryFilter === cat.id
+                                ? 'bg-[#8b5cf6] border-[#8b5cf6] text-white'
+                                : 'bg-bg-card border-border-subtle text-text-dim hover:text-text-main'
+                            )}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Selectable Checklist */}
+                      {isLoadingSources ? (
+                        <div className="py-12 text-center text-xs text-text-dim">
+                          Carregando relatórios e escalas do prontuário...
+                        </div>
+                      ) : filteredProntuarioSources.length === 0 ? (
+                        <div className="text-center py-14 bg-bg-card/40 rounded-[2rem] border border-border-subtle border-dashed">
                           <FileText size={24} className="mx-auto text-text-dim mb-3" />
-                          <p className="text-[10px] font-black text-text-dim uppercase tracking-widest">Nenhum documento externo anexado</p>
-                          <p className="text-[8px] text-text-dim/60 uppercase tracking-widest mt-1 max-w-[240px] mx-auto leading-relaxed">
-                            Envie laudos externos, avaliações neuropsicológicas ou relatórios de triagem para complementar a inteligência diagnóstica.
+                          <p className="text-[10px] font-black text-text-dim uppercase tracking-widest">
+                            Nenhum registro encontrado nesta categoria
+                          </p>
+                          <p className="text-[10px] text-text-dim/60 mt-1 max-w-xs mx-auto">
+                            Salve RIDs, escalas (IHS, YSQ, IHP), Linha da Vida ou PCI no prontuário deste paciente para selecioná-los aqui.
                           </p>
                         </div>
                       ) : (
-                        <div className="grid gap-3">
-                          {uploadedFiles.map((file) => (
-                            <div 
-                              key={file.id}
-                              className="p-4 bg-bg-card border border-border-subtle rounded-2xl flex items-center justify-between hover:border-[#8b5cf6]/25 transition-all duration-200 shadow-sm"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-9 h-9 rounded-xl bg-[#8b5cf6]/10 flex items-center justify-center text-[#8b5cf6] shrink-0">
-                                  <File size={16} />
-                                </div>
-                                <div className="min-w-0">
-                                  <h4 className="font-bold text-xs text-text-main truncate pr-2">{file.name}</h4>
-                                  <p className="text-[9px] text-text-dim font-bold uppercase tracking-wider">
-                                    {(file.size / 1024).toFixed(1)} KB • {file.type.split('/')[1] || 'doc'}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                onClick={() => handleRemoveFile(file.id)}
-                                className="p-2 text-text-dim/50 hover:text-rose-500 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 rounded-xl transition-all cursor-pointer shrink-0"
-                                title="Remover Arquivo"
+                        <div className="grid gap-2.5">
+                          {filteredProntuarioSources.map((item) => {
+                            const isChecked = selectedSourceIds.includes(item.id);
+                            return (
+                              <label
+                                key={item.id}
+                                className={cn(
+                                  'p-3.5 rounded-2xl border flex items-start gap-3 cursor-pointer transition-all',
+                                  isChecked
+                                    ? 'bg-[#8b5cf6]/10 border-[#8b5cf6]/45 shadow-sm'
+                                    : 'bg-bg-card/60 border-border-subtle hover:border-[#8b5cf6]/25 opacity-70 hover:opacity-100'
+                                )}
                               >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          ))}
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleSourceSelection(item.id)}
+                                  className="mt-1 w-4 h-4 rounded accent-[#8b5cf6] cursor-pointer shrink-0"
+                                />
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className={cn('px-2 py-0.5 rounded-md text-[9px] font-black uppercase border shrink-0', item.badgeColor)}>
+                                        {item.badge}
+                                      </span>
+                                      <span className="font-bold text-xs text-text-main truncate">
+                                        {item.title}
+                                      </span>
+                                    </div>
+                                    <span className="text-[10px] font-mono text-text-dim shrink-0">
+                                      {item.date}
+                                    </span>
+                                  </div>
+                                  {item.preview && (
+                                    <p className="text-[11px] text-text-dim line-clamp-2 leading-relaxed">
+                                      {item.preview}
+                                    </p>
+                                  )}
+                                </div>
+                              </label>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
