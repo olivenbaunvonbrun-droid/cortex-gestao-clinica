@@ -243,26 +243,28 @@ export default function TdmEcosystemApp({
     };
   }, [selectedPatientId, patients, settings.professionalName, settings.professionalCRP]);
 
-  // Salvamento automático em 2 camadas:
+  // Salvamento automático em 2 camadas (sem side-effects dentro do updater do React):
   // 1) Cache localStorage síncrono imediato (zero perda em queda/refresh)
   // 2) Debounce de 600ms para Dexie (prontuários) + Firebase Cloud Sync
-  const updateAndPersist = (updater: (prev: TdmEcosystemAssessment) => TdmEcosystemAssessment) => {
-    setAssessment(prev => {
-      const next = updater(prev);
-      next.updatedAt = new Date().toISOString();
-      next.stageStatuses = computeTdmStageStatuses(next);
+  const assessmentRef = useRef<TdmEcosystemAssessment>(assessment);
+  assessmentRef.current = assessment;
 
-      if (next.patientId) {
-        tdmEcosystemDbWrapper.saveLocalCacheSync(next);
-        pendingFlushRef.current = next;
-        setAutoSaveState('saving');
-        if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = setTimeout(() => {
-          flushPendingSave(next);
-        }, 600);
-      }
-      return next;
-    });
+  const updateAndPersist = (updater: (prev: TdmEcosystemAssessment) => TdmEcosystemAssessment) => {
+    const next = updater(assessmentRef.current);
+    next.updatedAt = new Date().toISOString();
+    next.stageStatuses = computeTdmStageStatuses(next);
+    assessmentRef.current = next;
+    setAssessment(next);
+
+    if (next.patientId) {
+      tdmEcosystemDbWrapper.saveLocalCacheSync(next);
+      pendingFlushRef.current = next;
+      setAutoSaveState('saving');
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = setTimeout(() => {
+        flushPendingSave(next);
+      }, 600);
+    }
   };
 
   const handleSelectStage = (stage: TdmEvaluationStage) => {
@@ -928,6 +930,7 @@ export default function TdmEcosystemApp({
         )}
         {currentStage === 'psicometria' && (
           <StagePsychometricsView
+            patientId={selectedPatientId}
             psychometricsData={assessment.psychometricsData}
             onUpdate={(d: TdmPsychometricsData) => updateAndPersist(p => ({ ...p, psychometricsData: d }))}
             onTriggerSafetyAlert={handleTriggerSafetyAlert}

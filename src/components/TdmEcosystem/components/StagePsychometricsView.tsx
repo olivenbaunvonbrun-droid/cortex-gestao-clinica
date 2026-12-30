@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   TdmPsychometricsData,
   Bdi2Application,
@@ -13,6 +13,7 @@ import { Layers, PlusCircle, Trash2, AlertTriangle, ArrowRight } from 'lucide-re
 import { toast } from 'react-hot-toast';
 
 interface StagePsychometricsViewProps {
+  patientId?: string;
   psychometricsData?: TdmPsychometricsData;
   onUpdate: (data: TdmPsychometricsData) => void;
   onTriggerSafetyAlert: (source: string, summary: string) => void;
@@ -20,6 +21,7 @@ interface StagePsychometricsViewProps {
 }
 
 export default function StagePsychometricsView({
+  patientId = 'default',
   psychometricsData,
   onUpdate,
   onTriggerSafetyAlert,
@@ -31,17 +33,63 @@ export default function StagePsychometricsView({
     gad7Applications: psychometricsData?.gad7Applications || []
   };
 
+  const draftKey = `cortex_tdm_psy_draft_${patientId || 'default'}`;
+
   const [tab, setTab] = useState<'bdi2' | 'ebadep' | 'gad7'>('bdi2');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
 
-  // BDI-II state
-  const [bdiAnswers, setBdiAnswers] = useState<Record<number, string>>({});
-  // EBADEP-A state
-  const [ebadepAnswers, setEbadepAnswers] = useState<Record<number, number>>({});
+  // BDI-II state (auto-restored from draft)
+  const [bdiAnswers, setBdiAnswers] = useState<Record<number, string>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) || '{}');
+      return saved.bdiAnswers || {};
+    } catch {
+      return {};
+    }
+  });
+  // EBADEP-A state (auto-restored from draft)
+  const [ebadepAnswers, setEbadepAnswers] = useState<Record<number, number>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) || '{}');
+      return saved.ebadepAnswers || {};
+    } catch {
+      return {};
+    }
+  });
   const [ebadepPercentil, setEbadepPercentil] = useState('');
   const [ebadepAvaliacaoManual, setEbadepAvaliacaoManual] = useState('');
-  // GAD-7 state
-  const [gadAnswers, setGadAnswers] = useState<Record<number, number>>({});
+  // GAD-7 state (auto-restored from draft)
+  const [gadAnswers, setGadAnswers] = useState<Record<number, number>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) || '{}');
+      return saved.gadAnswers || {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Reload drafts when patient changes
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) || '{}');
+      setBdiAnswers(saved.bdiAnswers || {});
+      setEbadepAnswers(saved.ebadepAnswers || {});
+      setGadAnswers(saved.gadAnswers || {});
+    } catch {
+      setBdiAnswers({});
+      setEbadepAnswers({});
+      setGadAnswers({});
+    }
+  }, [draftKey]);
+
+  // Auto-save in-progress answers so switching tabs/stages never loses selections
+  useEffect(() => {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ bdiAnswers, ebadepAnswers, gadAnswers }));
+    } catch {
+      // ignore storage errors
+    }
+  }, [draftKey, bdiAnswers, ebadepAnswers, gadAnswers]);
 
   const liveBdi = scoreBdi2(bdiAnswers);
   const liveEbadep = scoreEbadep(ebadepAnswers);
@@ -238,14 +286,15 @@ export default function StagePsychometricsView({
                   <div className="space-y-1">
                     {q.options.map(opt => (
                       <button
+                        type="button"
                         key={opt.code}
                         onClick={() => setBdiAnswers(prev => ({ ...prev, [q.id]: opt.code }))}
                         className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] border cursor-pointer transition-all ${
                           selected === opt.code
                             ? q.isSuicideItem && opt.score > 0
-                              ? 'bg-rose-500 text-white border-rose-400 font-bold'
-                              : 'bg-violet-500 text-white border-violet-400 font-bold'
-                            : 'bg-white/[0.02] text-text-dim border-white/5 hover:bg-white/5'
+                              ? 'bg-rose-600 text-white border-rose-400 font-bold shadow-sm'
+                              : 'bg-violet-600 text-white border-violet-400 font-bold shadow-sm'
+                            : 'bg-white/[0.03] text-text-dim border-border-subtle hover:bg-white/10'
                         }`}
                       >
                         <span className="font-mono font-black mr-1.5">{opt.code}</span>
@@ -334,14 +383,15 @@ export default function StagePsychometricsView({
                   <div className="md:col-span-4 flex items-center justify-center gap-2">
                     {[0, 1, 2, 3].map(score => (
                       <button
+                        type="button"
                         key={score}
                         onClick={() => setEbadepAnswers(prev => ({ ...prev, [q.id]: score }))}
-                        className={`w-9 h-7 rounded-lg text-xs font-black border cursor-pointer ${
+                        className={`w-9 h-7 rounded-lg text-xs font-black border cursor-pointer transition-all ${
                           val === score
                             ? q.isSuicideItem && score >= 2
-                              ? 'bg-rose-500 text-white border-rose-400'
-                              : 'bg-violet-500 text-white border-violet-400'
-                            : 'bg-white/[0.03] text-text-dim border-white/10 hover:bg-white/10'
+                              ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
+                              : 'bg-violet-600 text-white border-violet-400 shadow-sm'
+                            : 'bg-white/[0.04] text-text-dim border-border-subtle hover:bg-white/10'
                         }`}
                       >
                         ({val === score ? 'X' : score})
@@ -411,12 +461,13 @@ export default function StagePsychometricsView({
                   <div className="grid grid-cols-4 gap-1.5 shrink-0">
                     {GAD7_OPTIONS.map(opt => (
                       <button
+                        type="button"
                         key={opt.value}
                         onClick={() => setGadAnswers(prev => ({ ...prev, [q.id]: opt.value }))}
-                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer text-center ${
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer text-center transition-all ${
                           val === opt.value
-                            ? 'bg-violet-500 text-white border-violet-400'
-                            : 'bg-white/[0.03] text-text-dim border-white/10'
+                            ? 'bg-violet-600 text-white border-violet-400 shadow-sm'
+                            : 'bg-white/[0.04] text-text-dim border-border-subtle hover:bg-white/10'
                         }`}
                       >
                         <div className="text-xs font-black">{opt.value}</div>

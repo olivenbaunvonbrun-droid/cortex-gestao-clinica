@@ -211,46 +211,46 @@ export function summarizeCssrs(cssrs?: CssrsData): {
       requiresImmediateClinicalAttention: false
     };
   }
-  const id = cssrs.ideation;
-  const bh = cssrs.behavior;
+  const id = cssrs?.ideation;
+  const bh = cssrs?.behavior;
 
   const anyLifetimeIdeation = Boolean(
-    id.q1WishToBeDead.lifetime ||
-      id.q2NonSpecificActive.lifetime ||
-      id.q3ActiveWithMethodNoIntent.lifetime ||
-      id.q4ActiveWithIntentNoPlan.lifetime ||
-      id.q5ActiveWithPlanAndIntent.lifetime
+    id?.q1WishToBeDead?.lifetime ||
+      id?.q2NonSpecificActive?.lifetime ||
+      id?.q3ActiveWithMethodNoIntent?.lifetime ||
+      id?.q4ActiveWithIntentNoPlan?.lifetime ||
+      id?.q5ActiveWithPlanAndIntent?.lifetime
   );
 
   const anyRecentIdeation = Boolean(
-    id.q1WishToBeDead.recent ||
-      id.q2NonSpecificActive.recent ||
-      id.q3ActiveWithMethodNoIntent.recent ||
-      id.q4ActiveWithIntentNoPlan.recent ||
-      id.q5ActiveWithPlanAndIntent.recent
+    id?.q1WishToBeDead?.recent ||
+      id?.q2NonSpecificActive?.recent ||
+      id?.q3ActiveWithMethodNoIntent?.recent ||
+      id?.q4ActiveWithIntentNoPlan?.recent ||
+      id?.q5ActiveWithPlanAndIntent?.recent
   );
 
   let highestRecentIdeationType = 0;
-  if (id.q5ActiveWithPlanAndIntent.recent) highestRecentIdeationType = 5;
-  else if (id.q4ActiveWithIntentNoPlan.recent) highestRecentIdeationType = 4;
-  else if (id.q3ActiveWithMethodNoIntent.recent) highestRecentIdeationType = 3;
-  else if (id.q2NonSpecificActive.recent) highestRecentIdeationType = 2;
-  else if (id.q1WishToBeDead.recent) highestRecentIdeationType = 1;
+  if (id?.q5ActiveWithPlanAndIntent?.recent) highestRecentIdeationType = 5;
+  else if (id?.q4ActiveWithIntentNoPlan?.recent) highestRecentIdeationType = 4;
+  else if (id?.q3ActiveWithMethodNoIntent?.recent) highestRecentIdeationType = 3;
+  else if (id?.q2NonSpecificActive?.recent) highestRecentIdeationType = 2;
+  else if (id?.q1WishToBeDead?.recent) highestRecentIdeationType = 1;
 
   const anyLifetimeBehavior = Boolean(
-    bh.actualAttempt.lifetime ||
-      bh.interruptedAttempt.lifetime ||
-      bh.abortedAttempt.lifetime ||
-      bh.preparatoryActs.lifetime ||
-      bh.suicidalBehaviorPresent.lifetime
+    bh?.actualAttempt?.lifetime ||
+      bh?.interruptedAttempt?.lifetime ||
+      bh?.abortedAttempt?.lifetime ||
+      bh?.preparatoryActs?.lifetime ||
+      bh?.suicidalBehaviorPresent?.lifetime
   );
 
   const anyRecentBehavior = Boolean(
-    bh.actualAttempt.recent ||
-      bh.interruptedAttempt.recent ||
-      bh.abortedAttempt.recent ||
-      bh.preparatoryActs.recent ||
-      bh.suicidalBehaviorPresent.recent
+    bh?.actualAttempt?.recent ||
+      bh?.interruptedAttempt?.recent ||
+      bh?.abortedAttempt?.recent ||
+      bh?.preparatoryActs?.recent ||
+      bh?.suicidalBehaviorPresent?.recent
   );
 
   const requiresImmediateClinicalAttention =
@@ -364,8 +364,8 @@ export function computeTdmStageStatuses(
   // Segurança
   const saf = assessment.safetyData;
   const hasCssrs = Boolean(
-    saf?.cssrs?.ideation.q1WishToBeDead.lifetime !== null ||
-      saf?.cssrs?.ideation.q1WishToBeDead.recent !== null ||
+    typeof saf?.cssrs?.ideation?.q1WishToBeDead?.lifetime === 'boolean' ||
+      typeof saf?.cssrs?.ideation?.q1WishToBeDead?.recent === 'boolean' ||
       saf?.cssrs?.evaluatedAt
   );
   if (hasCssrs && (saf?.formulacaoClinica?.ideacaoAtualEIntencao?.trim() || saf?.completedAt)) {

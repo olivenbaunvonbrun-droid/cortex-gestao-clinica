@@ -25,11 +25,11 @@ const createDefaultDiferenciais = (): TdmDiferenciaisData => ({
 });
 
 const DIFF_STATUS_OPTS: { value: DifferentialStatus; label: string; cls: string }[] = [
-  { value: 'nao_investigado', label: 'Não investigado', cls: 'bg-white/5 text-text-dim border-white/10' },
-  { value: 'ausente', label: 'Ausente / Descartado', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
-  { value: 'incerto', label: 'Incerto', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
-  { value: 'hipotese_ativa', label: 'Hipótese Ativa', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
-  { value: 'comorbidade_provavel', label: 'Comorbidade Provável', cls: 'bg-indigo-500/25 text-indigo-300 border-indigo-400/50' }
+  { value: 'nao_investigado', label: 'Não investigado', cls: 'bg-slate-600 text-white border-slate-400 shadow-sm' },
+  { value: 'ausente', label: 'Ausente / Descartado', cls: 'bg-emerald-600 text-white border-emerald-400 shadow-sm' },
+  { value: 'incerto', label: 'Incerto', cls: 'bg-amber-500 text-slate-950 border-amber-300 shadow-sm' },
+  { value: 'hipotese_ativa', label: 'Hipótese Ativa', cls: 'bg-rose-600 text-white border-rose-400 shadow-sm' },
+  { value: 'comorbidade_provavel', label: 'Comorbidade Provável', cls: 'bg-indigo-600 text-white border-indigo-400 shadow-sm' }
 ];
 
 export default function StageDifferentialView({
@@ -121,6 +121,7 @@ export default function StageDifferentialView({
           <div className="flex flex-wrap gap-1">
             {DIFF_STATUS_OPTS.map(opt => (
               <button
+                type="button"
                 key={opt.value}
                 onClick={() =>
                   commit({
@@ -132,8 +133,8 @@ export default function StageDifferentialView({
                     }
                   })
                 }
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
-                  gate.status === opt.value ? opt.cls : 'bg-white/[0.02] text-text-dim border-white/10'
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-all ${
+                  gate.status === opt.value ? opt.cls : 'bg-white/[0.03] text-text-dim border-border-subtle hover:bg-white/10'
                 }`}
               >
                 {opt.label}
@@ -225,6 +226,7 @@ export default function StageDifferentialView({
                 <div className="flex flex-wrap gap-1 shrink-0">
                   {DIFF_STATUS_OPTS.map(opt => (
                     <button
+                      type="button"
                       key={opt.value}
                       onClick={() =>
                         commit({
@@ -232,8 +234,8 @@ export default function StageDifferentialView({
                           items: { ...data.items, [def.id]: { ...item, status: opt.value } }
                         })
                       }
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
-                        item.status === opt.value ? opt.cls : 'bg-white/[0.02] text-text-dim border-white/5'
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer transition-all ${
+                        item.status === opt.value ? opt.cls : 'bg-white/[0.03] text-text-dim border-border-subtle hover:bg-white/10'
                       }`}
                     >
                       {opt.label}

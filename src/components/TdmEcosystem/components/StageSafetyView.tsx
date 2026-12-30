@@ -100,6 +100,91 @@ export const createDefaultSafetyData = (psychologistName = 'Psicólogo(a)'): Tdm
   }
 });
 
+function mergeSafetyData(
+  incoming: TdmSafetyData | undefined,
+  psychologistName: string
+): TdmSafetyData {
+  const def = createDefaultSafetyData(psychologistName);
+  if (!incoming) return def;
+  return {
+    ...def,
+    ...incoming,
+    cssrs: {
+      ...def.cssrs,
+      ...incoming.cssrs,
+      ideation: {
+        ...def.cssrs.ideation,
+        ...incoming.cssrs?.ideation,
+      },
+      intensity: {
+        lifetime: { ...def.cssrs.intensity.lifetime, ...incoming.cssrs?.intensity?.lifetime },
+        recent: { ...def.cssrs.intensity.recent, ...incoming.cssrs?.intensity?.recent },
+      },
+      behavior: {
+        ...def.cssrs.behavior,
+        ...incoming.cssrs?.behavior,
+      },
+      lethality: {
+        mostRecent: { ...def.cssrs.lethality.mostRecent, ...incoming.cssrs?.lethality?.mostRecent },
+        mostLethal: { ...def.cssrs.lethality.mostLethal, ...incoming.cssrs?.lethality?.mostLethal },
+        initialFirst: { ...def.cssrs.lethality.initialFirst, ...incoming.cssrs?.lethality?.initialFirst },
+      },
+    },
+    formulacaoClinica: {
+      ...def.formulacaoClinica,
+      ...incoming.formulacaoClinica,
+    },
+    alerts: Array.isArray(incoming.alerts) ? incoming.alerts : def.alerts,
+    safetyPlan: {
+      ...def.safetyPlan,
+      ...incoming.safetyPlan,
+    },
+  };
+}
+
+function YesNoButtons({
+  value,
+  onChange
+}: {
+  value: boolean | null;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onChange(true);
+        }}
+        className={`px-3 py-1 rounded-md text-[10px] font-black border cursor-pointer transition-all ${
+          value === true
+            ? 'bg-rose-600 text-white border-rose-400 shadow-sm ring-2 ring-rose-500/30'
+            : 'bg-white/[0.04] text-text-dim border-border-subtle hover:bg-rose-500/15 hover:text-rose-300'
+        }`}
+      >
+        Sim
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onChange(false);
+        }}
+        className={`px-3 py-1 rounded-md text-[10px] font-black border cursor-pointer transition-all ${
+          value === false
+            ? 'bg-emerald-600 text-white border-emerald-400 shadow-sm ring-2 ring-emerald-500/30'
+            : 'bg-white/[0.04] text-text-dim border-border-subtle hover:bg-emerald-500/15 hover:text-emerald-300'
+        }`}
+      >
+        Não
+      </button>
+    </div>
+  );
+}
+
 export default function StageSafetyView({
   assessment,
   safetyData,
@@ -107,14 +192,14 @@ export default function StageSafetyView({
   onUpdate,
   onNextStage
 }: StageSafetyViewProps) {
-  const [data, setData] = useState<TdmSafetyData>(() => safetyData || createDefaultSafetyData(psychologistName));
+  const [data, setData] = useState<TdmSafetyData>(() => mergeSafetyData(safetyData, psychologistName));
   const [activeTab, setActiveTab] = useState<'cssrs' | 'formulacao' | 'alertas' | 'plano'>('cssrs');
   const [newAlertSummary, setNewAlertSummary] = useState('');
   const [newAlertDeadline, setNewAlertDeadline] = useState(() => new Date().toISOString().slice(0, 10));
 
   useEffect(() => {
-    if (safetyData) setData(safetyData);
-  }, [safetyData]);
+    if (safetyData) setData(mergeSafetyData(safetyData, psychologistName));
+  }, [safetyData, psychologistName]);
 
   const commit = (updated: TdmSafetyData) => {
     const withTs: TdmSafetyData = {
@@ -191,37 +276,6 @@ export default function StageSafetyView({
 
   const inputCls =
     'w-full rounded-lg bg-white/[0.03] border border-border-subtle px-2.5 py-1.5 text-xs text-text-main focus:outline-none focus:border-rose-400';
-
-  const YesNoButtons = ({
-    value,
-    onChange
-  }: {
-    value: boolean | null;
-    onChange: (v: boolean) => void;
-  }) => (
-    <div className="flex items-center gap-1">
-      <button
-        onClick={() => onChange(true)}
-        className={`px-2.5 py-1 rounded-md text-[10px] font-black border cursor-pointer ${
-          value === true
-            ? 'bg-rose-500 text-white border-rose-400'
-            : 'bg-white/[0.03] text-text-dim border-white/10'
-        }`}
-      >
-        Sim
-      </button>
-      <button
-        onClick={() => onChange(false)}
-        className={`px-2.5 py-1 rounded-md text-[10px] font-black border cursor-pointer ${
-          value === false
-            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-            : 'bg-white/[0.03] text-text-dim border-white/10'
-        }`}
-      >
-        Não
-      </button>
-    </div>
-  );
 
   return (
     <div className="space-y-5 max-w-5xl mx-auto pb-12">

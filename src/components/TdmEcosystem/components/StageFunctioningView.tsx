@@ -258,6 +258,7 @@ export default function StageFunctioningView({
                       <div className="flex items-center gap-1 shrink-0">
                         {WHODAS_OPTIONS.map(opt => (
                           <button
+                            type="button"
                             key={opt.value}
                             onClick={() =>
                               commit({
@@ -269,10 +270,10 @@ export default function StageFunctioningView({
                               })
                             }
                             title={opt.label}
-                            className={`w-8 h-7 rounded-md text-xs font-black border cursor-pointer ${
+                            className={`w-8 h-7 rounded-md text-xs font-black border cursor-pointer transition-all ${
                               val === opt.value
-                                ? 'bg-sky-500 text-slate-950 border-sky-400'
-                                : 'bg-white/[0.03] text-text-dim border-white/10 hover:bg-white/10'
+                                ? 'bg-sky-500 text-slate-950 border-sky-300 ring-2 ring-sky-400/40 shadow-sm'
+                                : 'bg-white/[0.04] text-text-dim border-border-subtle hover:bg-sky-500/15 hover:text-sky-300'
                             }`}
                           >
                             {opt.value}
